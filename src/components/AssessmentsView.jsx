@@ -652,10 +652,15 @@ export default function AssessmentsView({ mode = 'mine' }) {
       )}
 
       <div className="print-header">
-        <strong>Logbook Asesmen Farmasi Klinis</strong> — {filterDate}
-        {filterWard && wards.find((w) => w.id === Number(filterWard))
-          ? ` — ${wards.find((w) => w.id === Number(filterWard)).name}`
-          : ''}
+        <span>
+          <strong>Logbook Asesmen Farmasi Klinis</strong> — {filterDate}
+          {filterWard && wards.find((w) => w.id === Number(filterWard))
+            ? ` — ${wards.find((w) => w.id === Number(filterWard)).name}`
+            : ''}
+        </span>
+        <span>
+          {selectedIds.size} pasien · dicetak {fmtStamp(new Date().toISOString())}
+        </span>
       </div>
 
       <div className="assessment-list">
@@ -747,6 +752,10 @@ export default function AssessmentsView({ mode = 'mine' }) {
                   )}
                 </div>
               )}
+
+              <div className="print-notes" aria-hidden="true">
+                <span>Catatan</span>
+              </div>
 
               <div className="pcard-foot no-print">
                 <span className="pcard-time">
