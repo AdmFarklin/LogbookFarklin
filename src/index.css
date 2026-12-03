@@ -861,145 +861,463 @@ label {
   }
 }
 
-/* ---------------- Upgrade: kartu asesmen ringkas (selebar layar) + penanda ESO/MESO ---------------- */
+/* =====================================================================
+   TEMA FARMASI KLINIS — hero teal, kartu pasien, sidebar gelap
+   ===================================================================== */
 
 :root {
+  --bg: #eef6f5;
+  --primary: #0f8a80;
+  --primary-dark: #0b3d47;
+  --primary-soft: #dff3f0;
+  --border: #d9e6e4;
+  --radius: 14px;
+  --shadow-card: 0 1px 2px rgba(11, 61, 71, 0.05), 0 4px 14px rgba(11, 61, 71, 0.06);
+
+  --deep: #0c3441;
+  --deep-2: #0f5560;
   --accent-warn: #8a5a00;
-  --accent-warn-soft: #fdf1d6;
-  --level-1: #4c6e46;
-  --level-1-soft: #e6ede2;
-  --level-2: #1f5f5b;
-  --level-2-soft: #dcecea;
+  --accent-warn-soft: #fff4dc;
+  --level-1: #3f7a4c;
+  --level-1-soft: #e3f2e6;
+  --level-2: #0f6f68;
+  --level-2-soft: #d9f0ec;
   --level-3: #a23b1f;
-  --level-3-soft: #f8e0d8;
+  --level-3-soft: #fbe3da;
+  --violet: #6b4fc8;
+  --violet-soft: #eee9fb;
 }
 
-/* Halaman logbook memakai seluruh lebar layar di samping sidebar */
-.app-main:has(.page--wide) {
+body {
+  background: var(--bg);
+}
+
+/* ---------------- Sidebar gelap ---------------- */
+
+.app-sidebar {
+  background: linear-gradient(180deg, var(--deep) 0%, #0a2b36 100%);
+  border-right: none;
+  color: #d6ecea;
+}
+
+.nav-brand {
+  color: #fff;
+}
+
+.nav-brand-mark {
+  background: linear-gradient(135deg, #14a89a, #0f8a80);
+}
+
+.nav-links a {
+  color: #a9cfcb;
+  border-radius: 10px;
+}
+
+.nav-links a:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+}
+
+.nav-links a.active {
+  background: rgba(20, 168, 154, 0.22);
+  color: #fff;
+  box-shadow: inset 3px 0 0 #3fd0c0;
+}
+
+.nav-user {
+  border-top-color: rgba(255, 255, 255, 0.14);
+}
+
+.nav-user-name {
+  color: #a9cfcb;
+}
+
+.app-sidebar .btn-ghost {
+  color: #d6ecea;
+  border-color: rgba(255, 255, 255, 0.25);
+}
+
+.app-sidebar .btn-ghost:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+}
+
+/* ---------------- Area utama ---------------- */
+
+.app-main {
+  padding: 0;
   max-width: none;
   margin: 0;
+  min-width: 0;
 }
 
-.summary-strip {
+.page-body {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 1.1rem 1.5rem 2.5rem;
+}
+
+.page-body.page--wide {
+  max-width: 1280px;
+}
+
+/* ---------------- Hero ---------------- */
+
+.hero {
+  position: relative;
+  color: #fff;
+  background:
+    radial-gradient(circle at 88% 0%, rgba(110, 120, 240, 0.38), transparent 42%),
+    linear-gradient(115deg, #0c3441 0%, #0f5560 50%, #16a99b 100%);
+  overflow: hidden;
+}
+
+.hero::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  opacity: 0.9;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='98' viewBox='0 0 56 98'%3E%3Cg fill='none' stroke='%23ffffff' stroke-opacity='0.09' stroke-width='1.4'%3E%3Cpath d='M28 2l24 14v28L28 58 4 44V16z'/%3E%3Cpath d='M0 51l-0 0M56 51l0 0'/%3E%3Cpath d='M28 58v0M0 72l24 14v12M56 72L32 86v12'/%3E%3C/g%3E%3C/svg%3E");
+  pointer-events: none;
+}
+
+.hero-inner {
+  position: relative;
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 1.7rem 1.5rem 1rem;
+}
+
+.hero--wide .hero-inner {
+  max-width: 1280px;
+}
+
+.hero-main {
   display: flex;
-  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem;
+  min-height: 92px;
+}
+
+.hero-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 16px;
+  flex-shrink: 0;
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  color: #fff;
+}
+
+.hero-mark svg {
+  width: 28px;
+  height: 28px;
+}
+
+.hero-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.hero-text h1 {
+  margin: 0 0 0.15em;
+  font-size: 1.65rem;
+  color: #fff;
+  letter-spacing: -0.015em;
+}
+
+.hero-text p {
+  margin: 0 0 0.55rem;
+  color: rgba(255, 255, 255, 0.88);
+  font-size: 0.92rem;
+}
+
+.hero-badge {
+  display: inline-block;
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 0.28em 0.8em;
+  border-radius: 999px;
+  background: rgba(70, 90, 190, 0.5);
+  border: 1px solid rgba(160, 175, 255, 0.45);
+}
+
+.hero-art {
+  width: 84px;
+  height: 105px;
+  flex-shrink: 0;
+  margin-right: 0.5rem;
+}
+
+.hero-tabs-row {
+  display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 0.6rem;
-  margin-bottom: 0.8rem;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 1rem;
+}
+
+.hero-tabs {
+  display: inline-flex;
+  gap: 0.25rem;
+  padding: 0.3rem;
+  border-radius: 999px;
+  background: #fff;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18);
+}
+
+.hero-tab {
+  padding: 0.5em 1.2em;
+  border-radius: 999px;
+  color: #4c5f61;
+  font-weight: 600;
   font-size: 0.88rem;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.hero-tab:hover {
+  color: var(--primary-dark);
+}
+
+.hero-tab.active {
+  color: #fff;
+  background: linear-gradient(135deg, #14a89a, #0f8a80);
+  box-shadow: 0 0 0 2px #0c3441, 0 0 0 4px rgba(255, 255, 255, 0.9);
+}
+
+.hero-action button {
+  background: #fff;
+  color: var(--primary-dark);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18);
+  border-radius: 999px;
+  padding: 0.6em 1.3em;
+}
+
+.hero-action button:hover:not(:disabled) {
+  background: #eafaf7;
+}
+
+/* ---------------- Kartu statistik ---------------- */
+
+.stats-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 0.9rem;
+  margin-bottom: 1rem;
+}
+
+.stat2 {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  background: var(--surface);
+  border-radius: 16px;
+  padding: 0.9rem 1.1rem;
+  box-shadow: var(--shadow-card);
+}
+
+.stat2-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 13px;
+  flex-shrink: 0;
+}
+
+.stat2-icon--teal {
+  background: #d9f0ec;
+  color: #0f8a80;
+}
+.stat2-icon--rose {
+  background: #fbe3da;
+  color: #c1502e;
+}
+.stat2-icon--violet {
+  background: var(--violet-soft);
+  color: var(--violet);
+}
+
+.stat2-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
+  min-width: 0;
+}
+
+.stat2-text strong {
+  font-size: 1.55rem;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.stat2-text span {
+  font-size: 0.8rem;
   color: var(--muted);
 }
 
-.summary-strip strong {
-  color: var(--primary-dark);
-  font-family: 'IBM Plex Mono', monospace;
-  font-size: 1rem;
-}
+/* ---------------- Toolbar ---------------- */
 
-.summary-flags {
+.toolbar {
   display: flex;
-  gap: 0.5rem;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  margin-bottom: 1rem;
 }
 
-/* Daftar: satu kartu per baris, selebar layar */
-.page--wide .assessment-list {
+.toolbar-search {
+  flex: 1 1 240px;
+  position: relative;
+  flex-direction: row;
+  align-items: center;
+}
+
+.toolbar-search svg {
+  position: absolute;
+  left: 0.8rem;
+  color: var(--muted);
+  pointer-events: none;
+}
+
+.toolbar .toolbar-search input {
+  padding-left: 2.4rem;
+}
+
+.toolbar input,
+.toolbar select {
+  border-radius: 12px;
+  padding: 0.65em 0.8em;
+}
+
+.toolbar-date {
+  width: auto;
+  flex: 0 0 auto;
+}
+
+.toolbar-ward {
+  width: auto;
+  flex: 1 1 200px;
+  max-width: 320px;
+}
+
+.btn-outline {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45em;
+  background: var(--surface);
+  color: var(--primary);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 0.62em 1em;
+}
+
+.btn-outline:hover:not(:disabled) {
+  background: var(--primary-soft);
+}
+
+.toolbar-time {
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.print-bar {
+  border-radius: 12px;
+  background: var(--surface);
+  border: 1px dashed var(--border);
+}
+
+.page-header--end {
+  justify-content: flex-end;
+}
+
+/* ---------------- Kartu pasien ---------------- */
+
+.page--wide .assessment-list,
+.assessment-list {
   display: flex;
   flex-direction: column;
   align-items: stretch;
   grid-template-columns: none;
-  gap: 0.5rem;
+  gap: 0.75rem;
 }
 
-.assessment-card {
-  width: 100%;
-}
-
-.assessment-card {
-  --stripe: var(--primary);
+.pcard {
+  --stripe-a: #14a89a;
+  --stripe-b: #6b4fc8;
   position: relative;
   overflow: hidden;
-  padding: 0.55rem 0.9rem 0.55rem 1.15rem;
+  width: 100%;
+  padding: 0.8rem 1.1rem 0.6rem 1.35rem;
+  background: var(--surface);
+  border: none;
+  border-radius: 16px;
+  box-shadow: var(--shadow-card);
   transition: box-shadow 0.15s ease;
 }
 
-.assessment-card::before {
+.pcard::before {
   content: '';
   position: absolute;
   left: 0;
   top: 0;
   bottom: 0;
-  width: 5px;
-  background: var(--stripe);
+  width: 6px;
+  background: linear-gradient(180deg, var(--stripe-a), var(--stripe-b));
 }
 
-.assessment-card:hover {
-  box-shadow: 0 3px 12px rgba(28, 35, 33, 0.1);
+.pcard:hover {
+  box-shadow: 0 8px 24px rgba(11, 61, 71, 0.12);
 }
 
-.assessment-card--asesmen-baru {
-  --stripe: var(--primary);
+.pcard--asesmen-ulang {
+  --stripe-a: #4c8a55;
+  --stripe-b: #14a89a;
 }
-.assessment-card--asesmen-ulang {
-  --stripe: var(--accent-success);
+.pcard--pulang {
+  --stripe-a: #9aa5a3;
+  --stripe-b: #c3cbc9;
 }
-.assessment-card--pulang {
-  --stripe: var(--accent-selesai);
-}
-.assessment-card--konfirmasi {
-  --stripe: var(--accent-review);
+.pcard--konfirmasi {
+  --stripe-a: #e0763d;
+  --stripe-b: #d8a13a;
 }
 
-/* Baris atas: identitas pasien dalam satu baris */
-.assessment-card-head {
+.pcard-top {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: flex-start;
   gap: 0.4rem 0.55rem;
-  margin-bottom: 0;
 }
 
-.assessment-card-head .print-checkbox {
-  margin-right: -0.1rem;
-}
-
-.patient-avatar {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
-  flex-shrink: 0;
-  background: var(--primary-soft);
-  color: var(--primary-dark);
+.pcard-name {
+  margin: 0;
+  font-size: 1.1rem;
   font-weight: 700;
-  font-size: 0.7rem;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
 }
 
-.assessment-card-head .patient-name {
-  font-size: 0.98rem;
-}
-
-.assessment-card-head .row-actions {
+.pcard-status {
   margin-left: auto;
-  gap: 0.8rem;
-}
-
-.card-meta {
-  font-size: 0.78rem;
-  color: var(--muted);
 }
 
 .chip,
 .flag {
   display: inline-flex;
   align-items: center;
-  font-size: 0.72rem;
+  font-size: 0.74rem;
   font-weight: 600;
-  padding: 0.18em 0.6em;
-  border-radius: 6px;
+  padding: 0.22em 0.7em;
+  border-radius: 999px;
   white-space: nowrap;
 }
 
@@ -1007,7 +1325,6 @@ label {
   background: var(--primary-soft);
   color: var(--primary-dark);
 }
-
 .chip--level-1 {
   background: var(--level-1-soft);
   color: var(--level-1);
@@ -1020,58 +1337,68 @@ label {
   background: var(--level-3-soft);
   color: var(--level-3);
 }
-
-.chip--plain {
-  background: var(--surface);
-  color: var(--muted);
-  border: 1px solid var(--border);
+.chip--room {
+  background: var(--violet-soft);
+  color: var(--violet);
+  font-family: 'IBM Plex Mono', monospace;
   font-weight: 500;
 }
 
-/* Penanda ESO / MESO */
 .flag--eso {
-  background: var(--accent-review-soft);
-  color: var(--accent-review);
-  border: 1px solid var(--accent-review);
+  background: #fbe3da;
+  color: #b4452a;
+  border: 1px solid #efb8a5;
 }
-
 .flag--meso {
-  background: var(--accent-success-soft);
-  color: var(--accent-success);
-  border: 1px solid var(--accent-success);
+  background: var(--level-1-soft);
+  color: var(--level-1);
+  border: 1px solid #b9d9bf;
 }
-
 .flag--pending {
   background: var(--accent-warn-soft);
   color: var(--accent-warn);
-  border: 1px solid #e3c277;
+  border: 1px solid #ecd08a;
 }
 
-/* Baris isi: hanya kolom yang terisi, mengalir selebar layar */
-.assessment-card-body {
+.status-pill {
+  font-size: 0.74rem;
+  padding: 0.28em 0.85em;
+}
+
+.pcard-body {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
-  gap: 0.4rem 1.2rem;
-  margin-top: 0.45rem;
-  padding-top: 0.45rem;
-  border-top: 1px dashed var(--border);
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  gap: 0.55rem;
+  margin-top: 0.6rem;
 }
 
 @media (min-width: 901px) {
-  .field--wide {
+  .fbox--wide {
     grid-column: span 2;
   }
 }
 
-.field {
+.fbox {
   min-width: 0;
+  padding: 0.5rem 0.75rem;
+  border-radius: 10px;
+  background: #f4f9f8;
+  border: 1px solid #e1eeec;
 }
 
-.field--alergi .info-label {
-  color: var(--accent-review);
+.fbox--alergi {
+  background: #fdf0ec;
+  border: 1px dashed #efb8a5;
+}
+.fbox--alergi .info-label {
+  color: #b4452a;
 }
 
-.field--drp .info-label {
+.fbox--drp {
+  background: var(--accent-warn-soft);
+  border: 1px dashed #ecd08a;
+}
+.fbox--drp .info-label {
   color: var(--accent-warn);
 }
 
@@ -1079,7 +1406,7 @@ label {
   display: block;
   font-size: 0.68rem;
   font-weight: 700;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--muted);
 }
@@ -1088,55 +1415,52 @@ label {
   font-style: normal;
   text-transform: none;
   letter-spacing: 0;
-  color: var(--accent-success);
+  color: var(--level-1);
 }
 
-.field p {
-  margin: 0.05em 0 0;
-  font-size: 0.88rem;
+.fbox p {
+  margin: 0.1em 0 0;
+  font-size: 0.9rem;
   line-height: 1.4;
 }
 
-.field .copyable-text {
-  margin: 0.05em 0 0 -0.4em;
+.fbox .copyable-text {
+  margin: 0.1em 0 0 -0.4em;
   padding: 0.1em 0.4em;
 }
 
-/* Header halaman: tombol tidak terpotong, filter turun baris di layar sempit */
-.page-header {
-  margin-bottom: 0.8rem;
+.pcard-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-top: 0.5rem;
 }
 
-.page-header-actions button {
-  white-space: nowrap;
+.pcard-time {
+  font-size: 0.74rem;
+  color: var(--muted);
 }
 
-@media (max-width: 900px) {
-  .page-header-actions {
-    flex-wrap: wrap;
-  }
-
-  .page-header-actions select,
-  .page-header-actions input[type='date'] {
-    flex: 1 1 140px;
-    width: auto;
-  }
-
-  .assessment-card-head .row-actions {
-    margin-left: 0;
-    width: 100%;
-  }
+.pcard .row-actions {
+  gap: 0.9rem;
 }
 
-/* Kotak ESO/MESO di form */
+/* ---------------- Form & komponen lain ---------------- */
+
+.panel-form {
+  border: none;
+  border-radius: 16px;
+}
+
 .eso-box {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 0.6rem 1.5rem;
   background: var(--accent-warn-soft);
-  border: 1px solid #e3c277;
-  border-radius: 8px;
+  border: 1px dashed #ecd08a;
+  border-radius: 12px;
   padding: 0.7rem 0.9rem;
 }
 
@@ -1161,6 +1485,60 @@ label {
 
 .check-row.is-disabled {
   opacity: 0.55;
+}
+
+.admin-section,
+.antibiotic-row {
+  border: none;
+  box-shadow: var(--shadow-card);
+}
+
+.antibiotic-row {
+  border-left: 5px solid var(--border);
+  border-radius: 14px;
+}
+
+.antibiotic-row--review {
+  border-left-color: var(--accent-review);
+}
+
+/* ---------------- Responsif ---------------- */
+
+@media (max-width: 720px) {
+  .app-main {
+    padding: 0;
+  }
+
+  .hero-inner {
+    padding: 4.2rem 1rem 0.9rem;
+  }
+
+  .hero-art {
+    display: none;
+  }
+
+  .hero-text h1 {
+    font-size: 1.35rem;
+  }
+
+  .hero-tabs {
+    max-width: 100%;
+    overflow-x: auto;
+  }
+
+  .page-body {
+    padding: 1rem 1rem 2rem;
+  }
+
+  .pcard-status {
+    margin-left: 0;
+  }
+
+  .toolbar-ward,
+  .toolbar-date {
+    flex: 1 1 140px;
+    max-width: none;
+  }
 }
 
 /* ---------------- Upgrade: fitur cetak/export referensi visite ---------------- */
@@ -1293,43 +1671,61 @@ label {
   }
 }
 
-/* Penyesuaian cetak untuk kartu ringkas */
+/* Penyesuaian cetak untuk tema farmasi klinis */
 @media print {
+  .hero,
+  .stats-row,
+  .toolbar,
+  .pcard-foot {
+    display: none !important;
+  }
+
+  .page-body {
+    max-width: none;
+    padding: 0;
+  }
+
   .assessment-card.is-selected-for-print {
     display: block !important;
     overflow: visible;
     padding: 5pt 8pt;
     margin-bottom: 6pt;
+    border: 1px solid #999;
+    box-shadow: none;
+    border-radius: 0;
   }
 
-  .assessment-card::before,
-  .patient-avatar,
-  .summary-strip {
-    display: none !important;
+  .pcard::before {
+    display: none;
   }
 
-  .assessment-card-head {
+  .pcard-top {
     gap: 3pt 5pt;
   }
 
-  .assessment-card-body {
+  .pcard-body {
     display: block;
     margin-top: 3pt;
     padding-top: 3pt;
     border-top: 1px dotted #999;
   }
 
-  .field {
+  .fbox,
+  .fbox--alergi,
+  .fbox--drp {
+    background: none;
+    border: none;
+    padding: 0;
     margin-bottom: 2pt;
   }
 
-  .field .copyable-text {
-    margin: 0;
-    padding: 0;
+  .fbox p {
+    font-size: 9pt;
   }
 
-  .field p {
-    font-size: 9pt;
+  .fbox .copyable-text {
+    margin: 0;
+    padding: 0;
   }
 
   .chip,
