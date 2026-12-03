@@ -418,54 +418,45 @@ export default function AssessmentsView({ mode = 'mine' }) {
         {visibleRows.map((row) => {
           const isSelected = selectedIds.has(row.id)
           const statusSlug = row.status.replace(/\s+/g, '-').toLowerCase()
+          const canEdit = row.pharmacist_id === session.user.id || isAdmin
           const hasDetail =
             row.catatan_klinis || row.riwayat_alergi || row.riwayat_obat || row.drp_terkonfirmasi || row.feedback_usul
           return (
             <div
               key={row.id}
-              className={`assessment-card assessment-card--split assessment-card--${statusSlug} ${
-                isSelected ? 'is-selected-for-print' : ''
-              }`}
+              className={`assessment-card assessment-card--${statusSlug} ${isSelected ? 'is-selected-for-print' : ''}`}
             >
-              <div className="assessment-card-identity">
-                <label className="print-checkbox no-print">
-                  <input type="checkbox" checked={isSelected} onChange={() => toggleSelected(row.id)} />
-                  Cetak
+              <div className="assessment-card-head">
+                <label className="print-checkbox no-print" title="Pilih untuk dicetak">
+                  <input
+                    type="checkbox"
+                    checked={isSelected}
+                    onChange={() => toggleSelected(row.id)}
+                    aria-label={`Cetak ${row.nama_pasien}`}
+                  />
                 </label>
-
-                <div className="patient-head">
-                  <span className="patient-avatar" aria-hidden="true">
-                    {initials(row.nama_pasien)}
-                  </span>
-                  <div className="patient-head-text">
-                    <strong className="patient-name">{row.nama_pasien}</strong>
-                    <span className={`status-pill status-pill--${statusSlug}`}>{row.status}</span>
-                  </div>
-                </div>
-
-                <div className="chip-row">
-                  <span className={`chip chip--level-${row.wards?.level}`}>{row.wards?.name}</span>
-                  <span className="chip chip--plain">Level {row.wards?.level}</span>
-                  {row.nomor_kamar && <span className="chip chip--plain">Kamar {row.nomor_kamar}</span>}
-                </div>
-
-                {row.ada_eso && (
-                  <div className="flag-row">
-                    <span className="flag flag--eso">ESO</span>
-                    {row.meso_dilaporkan ? (
-                      <span className="flag flag--meso">MESO dilaporkan</span>
-                    ) : (
-                      <span className="flag flag--pending">Belum lapor MESO</span>
-                    )}
-                  </div>
-                )}
-
-                <span className="card-meta">
-                  <span className="meta-date">{row.tanggal}</span>
-                  {!isMineMode && <span className="no-print"> · oleh {row.profiles?.full_name}</span>}
+                <span className="patient-avatar" aria-hidden="true">
+                  {initials(row.nama_pasien)}
                 </span>
-
-                {(row.pharmacist_id === session.user.id || isAdmin) && (
+                <strong className="patient-name">{row.nama_pasien}</strong>
+                <span className={`status-pill status-pill--${statusSlug}`}>{row.status}</span>
+                {row.wards && (
+                  <span className={`chip chip--level-${row.wards.level}`}>
+                    {row.wards.name} · L{row.wards.level}
+                  </span>
+                )}
+                {row.nomor_kamar && <span className="chip chip--plain">Kamar {row.nomor_kamar}</span>}
+                {row.ada_eso && <span className="flag flag--eso">ESO</span>}
+                {row.ada_eso &&
+                  (row.meso_dilaporkan ? (
+                    <span className="flag flag--meso">MESO dilaporkan</span>
+                  ) : (
+                    <span className="flag flag--pending">Belum lapor MESO</span>
+                  ))}
+                {!isMineMode && row.profiles?.full_name && (
+                  <span className="card-meta no-print">oleh {row.profiles.full_name}</span>
+                )}
+                {canEdit && (
                   <span className="row-actions no-print">
                     <button className="link-btn" onClick={() => startEdit(row)}>
                       Ubah
@@ -477,56 +468,57 @@ export default function AssessmentsView({ mode = 'mine' }) {
                 )}
               </div>
 
-              <div className="assessment-card-clinical">
-                {!hasDetail && <p className="muted">Belum ada catatan klinis.</p>}
-                {row.catatan_klinis && (
-                  <div className="info-block">
-                    <span className="info-label">Diagnosa &amp; terapi</span>
-                    <p
-                      className="copyable-text"
-                      role="button"
-                      tabIndex={0}
-                      title="Klik untuk menyalin diagnosa & terapi"
-                      onClick={() => handleCopy(row.catatan_klinis, row.id)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === ' ') {
-                          e.preventDefault()
-                          handleCopy(row.catatan_klinis, row.id)
-                        }
-                      }}
-                    >
-                      {row.catatan_klinis}
-                    </p>
-                    <span className="copy-hint no-print">
-                      {copiedId === row.id ? 'Tersalin!' : 'Klik teks untuk menyalin'}
-                    </span>
-                  </div>
-                )}
-                {row.riwayat_alergi && (
-                  <div className="info-block info-block--alergi">
-                    <span className="info-label">Alergi</span>
-                    <p>{row.riwayat_alergi}</p>
-                  </div>
-                )}
-                {row.riwayat_obat && (
-                  <div className="info-block">
-                    <span className="info-label">Riwayat obat</span>
-                    <p>{row.riwayat_obat}</p>
-                  </div>
-                )}
-                {row.drp_terkonfirmasi && (
-                  <div className="info-block info-block--drp">
-                    <span className="info-label">DRP</span>
-                    <p>{row.drp_terkonfirmasi}</p>
-                  </div>
-                )}
-                {row.feedback_usul && (
-                  <div className="info-block">
-                    <span className="info-label">Feedback / usul</span>
-                    <p>{row.feedback_usul}</p>
-                  </div>
-                )}
-              </div>
+              {hasDetail && (
+                <div className="assessment-card-body">
+                  {row.catatan_klinis && (
+                    <div className="field field--wide">
+                      <span className="info-label">
+                        Diagnosa &amp; terapi
+                        {copiedId === row.id && <em className="copied-note"> · tersalin</em>}
+                      </span>
+                      <p
+                        className="copyable-text"
+                        role="button"
+                        tabIndex={0}
+                        title="Klik untuk menyalin"
+                        onClick={() => handleCopy(row.catatan_klinis, row.id)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault()
+                            handleCopy(row.catatan_klinis, row.id)
+                          }
+                        }}
+                      >
+                        {row.catatan_klinis}
+                      </p>
+                    </div>
+                  )}
+                  {row.riwayat_alergi && (
+                    <div className="field field--alergi">
+                      <span className="info-label">Alergi</span>
+                      <p>{row.riwayat_alergi}</p>
+                    </div>
+                  )}
+                  {row.riwayat_obat && (
+                    <div className="field">
+                      <span className="info-label">Riwayat obat</span>
+                      <p>{row.riwayat_obat}</p>
+                    </div>
+                  )}
+                  {row.drp_terkonfirmasi && (
+                    <div className="field field--drp">
+                      <span className="info-label">DRP</span>
+                      <p>{row.drp_terkonfirmasi}</p>
+                    </div>
+                  )}
+                  {row.feedback_usul && (
+                    <div className="field">
+                      <span className="info-label">Feedback / usul</span>
+                      <p>{row.feedback_usul}</p>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           )
         })}
