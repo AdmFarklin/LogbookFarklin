@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../supabaseClient'
 import { useAuth } from '../context/AuthContext'
+import { todayLocal } from '../lib/date'
 
 const STATUS_OPTIONS = ['Asesmen Baru', 'Asesmen Ulang', 'Pulang', 'Konfirmasi']
 
@@ -16,7 +17,16 @@ function emptyForm(tanggal) {
     drp_terkonfirmasi: '',
     feedback_usul: '',
     status: 'Asesmen Baru',
+    ada_eso: false,
+    meso_dilaporkan: false,
   }
+}
+
+function initials(name) {
+  const parts = (name || '').trim().split(/\s+/).filter(Boolean)
+  if (parts.length === 0) return '?'
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase()
+  return (parts[0][0] + parts[1][0]).toUpperCase()
 }
 
 /**
@@ -26,7 +36,7 @@ function emptyForm(tanggal) {
  */
 export default function AssessmentsView({ mode = 'mine' }) {
   const { session, isAdmin } = useAuth()
-  const todayStr = new Date().toISOString().slice(0, 10)
+  const todayStr = todayLocal()
   const isMineMode = mode === 'mine'
 
   const [wards, setWards] = useState([])
@@ -135,6 +145,8 @@ export default function AssessmentsView({ mode = 'mine' }) {
       drp_terkonfirmasi: row.drp_terkonfirmasi || '',
       feedback_usul: row.feedback_usul || '',
       status: row.status,
+      ada_eso: !!row.ada_eso,
+      meso_dilaporkan: !!row.meso_dilaporkan,
     })
     setError('')
     setShowForm(true)
@@ -145,7 +157,13 @@ export default function AssessmentsView({ mode = 'mine' }) {
     setSaving(true)
     setError('')
 
-    const payload = { ...form, ward_id: Number(form.ward_id) }
+    const payload = {
+      ...form,
+      ward_id: Number(form.ward_id),
+      nomor_kamar: form.nomor_kamar.trim() || null,
+      // MESO hanya relevan jika pasien mengalami ESO
+      meso_dilaporkan: form.ada_eso && form.meso_dilaporkan,
+    }
 
     const result = editingId
       ? await supabase.from('assessments').update(payload).eq('id', editingId)
@@ -191,6 +209,21 @@ export default function AssessmentsView({ mode = 'mine' }) {
           {isMineMode && <button onClick={startNew}>+ Asesmen baru</button>}
         </div>
       </div>
+
+      {!loading && (
+        <div className="summary-strip no-print">
+          <span>
+            <strong>{visibleRows.length}</strong> pasien
+            {isMineMode ? ' yang saya asesmen' : ''} pada {filterDate}
+          </span>
+          <span className="summary-flags">
+            <span className="flag flag--eso">ESO: {visibleRows.filter((r) => r.ada_eso).length}</span>
+            <span className="flag flag--meso">
+              MESO dilaporkan: {visibleRows.filter((r) => r.meso_dilaporkan).length}
+            </span>
+          </span>
+        </div>
+      )}
 
       {!isMineMode && (
         <p className="section-note">
@@ -279,6 +312,33 @@ export default function AssessmentsView({ mode = 'mine' }) {
             </label>
           </div>
 
+          <div className="eso-box">
+            <span className="eso-box-title">Efek Samping Obat (penanda)</span>
+            <label className="check-row">
+              <input
+                type="checkbox"
+                checked={form.ada_eso}
+                onChange={(e) =>
+                  setForm({
+                    ...form,
+                    ada_eso: e.target.checked,
+                    meso_dilaporkan: e.target.checked ? form.meso_dilaporkan : false,
+                  })
+                }
+              />
+              Pasien mengalami ESO
+            </label>
+            <label className={`check-row ${form.ada_eso ? '' : 'is-disabled'}`}>
+              <input
+                type="checkbox"
+                checked={form.meso_dilaporkan}
+                disabled={!form.ada_eso}
+                onChange={(e) => setForm({ ...form, meso_dilaporkan: e.target.checked })}
+              />
+              Sudah ada pelaporan MESO
+            </label>
+          </div>
+
           <label>
             Diagnosa, DPJP &amp; terapi terkini
             <textarea
@@ -357,32 +417,54 @@ export default function AssessmentsView({ mode = 'mine' }) {
       <div className="assessment-list">
         {visibleRows.map((row) => {
           const isSelected = selectedIds.has(row.id)
+          const statusSlug = row.status.replace(/\s+/g, '-').toLowerCase()
+          const hasDetail =
+            row.catatan_klinis || row.riwayat_alergi || row.riwayat_obat || row.drp_terkonfirmasi || row.feedback_usul
           return (
             <div
               key={row.id}
-              className={`assessment-card assessment-card--split ${
+              className={`assessment-card assessment-card--split assessment-card--${statusSlug} ${
                 isSelected ? 'is-selected-for-print' : ''
               }`}
             >
               <div className="assessment-card-identity">
                 <label className="print-checkbox no-print">
-                  <input
-                    type="checkbox"
-                    checked={isSelected}
-                    onChange={() => toggleSelected(row.id)}
-                  />
+                  <input type="checkbox" checked={isSelected} onChange={() => toggleSelected(row.id)} />
                   Cetak
                 </label>
-                <span
-                  className={`status-pill status-pill--${row.status.replace(/\s+/g, '-').toLowerCase()}`}
-                >
-                  {row.status}
+
+                <div className="patient-head">
+                  <span className="patient-avatar" aria-hidden="true">
+                    {initials(row.nama_pasien)}
+                  </span>
+                  <div className="patient-head-text">
+                    <strong className="patient-name">{row.nama_pasien}</strong>
+                    <span className={`status-pill status-pill--${statusSlug}`}>{row.status}</span>
+                  </div>
+                </div>
+
+                <div className="chip-row">
+                  <span className={`chip chip--level-${row.wards?.level}`}>{row.wards?.name}</span>
+                  <span className="chip chip--plain">Level {row.wards?.level}</span>
+                  {row.nomor_kamar && <span className="chip chip--plain">Kamar {row.nomor_kamar}</span>}
+                </div>
+
+                {row.ada_eso && (
+                  <div className="flag-row">
+                    <span className="flag flag--eso">ESO</span>
+                    {row.meso_dilaporkan ? (
+                      <span className="flag flag--meso">MESO dilaporkan</span>
+                    ) : (
+                      <span className="flag flag--pending">Belum lapor MESO</span>
+                    )}
+                  </div>
+                )}
+
+                <span className="card-meta">
+                  <span className="meta-date">{row.tanggal}</span>
+                  {!isMineMode && <span className="no-print"> · oleh {row.profiles?.full_name}</span>}
                 </span>
-                <strong className="patient-name">{row.nama_pasien}</strong>
-                <span className="muted">{row.wards?.name} (Level {row.wards?.level})</span>
-                {row.nomor_kamar && <span className="muted">Kamar {row.nomor_kamar}</span>}
-                <span className="muted meta-date">{row.tanggal}</span>
-                <span className="muted no-print">oleh {row.profiles?.full_name}</span>
+
                 {(row.pharmacist_id === session.user.id || isAdmin) && (
                   <span className="row-actions no-print">
                     <button className="link-btn" onClick={() => startEdit(row)}>
@@ -396,8 +478,10 @@ export default function AssessmentsView({ mode = 'mine' }) {
               </div>
 
               <div className="assessment-card-clinical">
+                {!hasDetail && <p className="muted">Belum ada catatan klinis.</p>}
                 {row.catatan_klinis && (
-                  <div>
+                  <div className="info-block">
+                    <span className="info-label">Diagnosa &amp; terapi</span>
                     <p
                       className="copyable-text"
                       role="button"
@@ -411,7 +495,7 @@ export default function AssessmentsView({ mode = 'mine' }) {
                         }
                       }}
                     >
-                      <strong>Diagnosa &amp; terapi:</strong> {row.catatan_klinis}
+                      {row.catatan_klinis}
                     </p>
                     <span className="copy-hint no-print">
                       {copiedId === row.id ? 'Tersalin!' : 'Klik teks untuk menyalin'}
@@ -419,24 +503,28 @@ export default function AssessmentsView({ mode = 'mine' }) {
                   </div>
                 )}
                 {row.riwayat_alergi && (
-                  <p>
-                    <strong>Alergi:</strong> {row.riwayat_alergi}
-                  </p>
+                  <div className="info-block info-block--alergi">
+                    <span className="info-label">Alergi</span>
+                    <p>{row.riwayat_alergi}</p>
+                  </div>
                 )}
                 {row.riwayat_obat && (
-                  <p>
-                    <strong>Riwayat obat:</strong> {row.riwayat_obat}
-                  </p>
+                  <div className="info-block">
+                    <span className="info-label">Riwayat obat</span>
+                    <p>{row.riwayat_obat}</p>
+                  </div>
                 )}
                 {row.drp_terkonfirmasi && (
-                  <p>
-                    <strong>DRP:</strong> {row.drp_terkonfirmasi}
-                  </p>
+                  <div className="info-block info-block--drp">
+                    <span className="info-label">DRP</span>
+                    <p>{row.drp_terkonfirmasi}</p>
+                  </div>
                 )}
                 {row.feedback_usul && (
-                  <p>
-                    <strong>Feedback:</strong> {row.feedback_usul}
-                  </p>
+                  <div className="info-block">
+                    <span className="info-label">Feedback / usul</span>
+                    <p>{row.feedback_usul}</p>
+                  </div>
                 )}
               </div>
             </div>
