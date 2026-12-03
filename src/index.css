@@ -2056,3 +2056,26 @@ body {
   font-size: 0.8rem;
   color: var(--muted);
 }
+
+.abx-item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+  padding: 0.7rem 0.8rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.abx-item-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--primary-dark);
+}
+
+.abx-add {
+  align-self: flex-start;
+}
