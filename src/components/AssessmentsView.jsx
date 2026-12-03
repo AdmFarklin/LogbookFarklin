@@ -23,6 +23,26 @@ function emptyForm(tanggal) {
   }
 }
 
+function EmptyIllustration() {
+  return (
+    <svg
+      viewBox="0 0 64 64"
+      width="96"
+      height="96"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <rect x="14" y="10" width="36" height="46" rx="5" />
+      <path d="M25 10V7h14v3" />
+      <path d="M22 26h20M22 34h20M22 42h12" />
+    </svg>
+  )
+}
+
 function initials(name) {
   const parts = (name || '').trim().split(/\s+/).filter(Boolean)
   if (parts.length === 0) return '?'
@@ -54,6 +74,7 @@ export default function AssessmentsView({ mode = 'mine' }) {
   const [copiedId, setCopiedId] = useState(null)
   const [selectedIds, setSelectedIds] = useState(() => new Set())
   const [updatedAt, setUpdatedAt] = useState(null)
+  const [toast, setToast] = useState(null)
 
   useEffect(() => {
     supabase
@@ -69,6 +90,16 @@ export default function AssessmentsView({ mode = 'mine' }) {
     setSelectedIds(new Set())
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filterDate, filterWard, mode])
+
+  useEffect(() => {
+    if (!toast) return undefined
+    const t = setTimeout(() => setToast(null), 2000)
+    return () => clearTimeout(t)
+  }, [toast])
+
+  function showToast(message) {
+    setToast({ id: Date.now(), message })
+  }
 
   async function loadRows() {
     setLoading(true)
@@ -115,6 +146,7 @@ export default function AssessmentsView({ mode = 'mine' }) {
     try {
       await navigator.clipboard.writeText(text)
       setCopiedId(id)
+      showToast('Teks disalin')
       setTimeout(() => setCopiedId((current) => (current === id ? null : current)), 1500)
     } catch {
       const el = document.createElement('textarea')
@@ -124,6 +156,7 @@ export default function AssessmentsView({ mode = 'mine' }) {
       document.execCommand('copy')
       document.body.removeChild(el)
       setCopiedId(id)
+      showToast('Teks disalin')
       setTimeout(() => setCopiedId((current) => (current === id ? null : current)), 1500)
     }
   }
@@ -179,13 +212,17 @@ export default function AssessmentsView({ mode = 'mine' }) {
     }
     setShowForm(false)
     loadRows()
+    showToast(editingId ? 'Asesmen diperbarui' : 'Asesmen disimpan')
   }
 
   async function handleDelete(id) {
     if (!confirm('Hapus catatan asesmen ini?')) return
     const { error } = await supabase.from('assessments').delete().eq('id', id)
     if (error) alert('Gagal menghapus: ' + error.message)
-    else loadRows()
+    else {
+      loadRows()
+      showToast('Asesmen dihapus')
+    }
   }
 
   const totalEso = visibleRows.filter((r) => r.ada_eso).length
@@ -274,6 +311,9 @@ export default function AssessmentsView({ mode = 'mine' }) {
 
       {showForm && (
         <form className="panel-form no-print" onSubmit={handleSubmit}>
+          <div className="form-section-title" role="heading" aria-level={3}>
+            Identitas Pasien
+          </div>
           <div className="form-grid">
             <label>
               Tanggal
@@ -327,6 +367,9 @@ export default function AssessmentsView({ mode = 'mine' }) {
             </label>
           </div>
 
+          <div className="form-section-title" role="heading" aria-level={3}>
+            Data Klinis
+          </div>
           <div className="eso-box">
             <span className="eso-box-title">Efek Samping Obat (penanda)</span>
             <label className="check-row">
@@ -382,6 +425,9 @@ export default function AssessmentsView({ mode = 'mine' }) {
             </label>
           </div>
 
+          <div className="form-section-title" role="heading" aria-level={3}>
+            Tindak Lanjut
+          </div>
           <label>
             DRP terkonfirmasi
             <textarea
@@ -411,15 +457,36 @@ export default function AssessmentsView({ mode = 'mine' }) {
         </form>
       )}
 
-      {loading && <p className="muted">Memuat…</p>}
+      {loading && (
+        <div className="assessment-list no-print" aria-busy="true">
+          <span className="sr-only" role="status">
+            Memuat data asesmen…
+          </span>
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="skeleton-card" aria-hidden="true">
+              <div className="skeleton skeleton--title" />
+              <div className="skeleton skeleton--line" />
+              <div className="skeleton skeleton--line skeleton--short" />
+            </div>
+          ))}
+        </div>
+      )}
       {!loading && visibleRows.length === 0 && (
-        <p className="empty-note">
-          {search
-            ? 'Tidak ada pasien yang cocok dengan pencarian.'
-            : isMineMode
-            ? 'Belum ada asesmen yang kamu buat pada tanggal ini.'
-            : 'Belum ada asesmen pada tanggal ini.'}
-        </p>
+        <div className="empty-state">
+          <EmptyIllustration />
+          <p>
+            {search
+              ? 'Tidak ada pasien yang cocok dengan pencarian.'
+              : isMineMode
+              ? 'Belum ada asesmen yang kamu buat pada tanggal ini.'
+              : 'Belum ada asesmen pada tanggal ini.'}
+          </p>
+          {isMineMode && (
+            <button type="button" onClick={startNew}>
+              + Buat asesmen
+            </button>
+          )}
+        </div>
       )}
 
       <div className="print-header">
@@ -430,7 +497,7 @@ export default function AssessmentsView({ mode = 'mine' }) {
       </div>
 
       <div className="assessment-list">
-        {visibleRows.map((row) => {
+        {!loading && visibleRows.map((row) => {
           const isSelected = selectedIds.has(row.id)
           const statusSlug = row.status.replace(/\s+/g, '-').toLowerCase()
           const canEdit = row.pharmacist_id === session.user.id || isAdmin
@@ -539,6 +606,14 @@ export default function AssessmentsView({ mode = 'mine' }) {
           )
         })}
       </div>
+      </div>
+
+      <div className="toast-region no-print" role="status" aria-live="polite">
+        {toast && (
+          <div className="toast" key={toast.id}>
+            {toast.message}
+          </div>
+        )}
       </div>
     </>
   )
