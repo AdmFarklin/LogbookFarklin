@@ -2039,3 +2039,20 @@ body {
     display: none !important;
   }
 }
+
+/* Input antibiotik di form asesmen */
+.abx-box {
+  display: flex;
+  flex-direction: column;
+  gap: 0.8rem;
+  padding: 0.8rem 0.9rem;
+  border: 1px dashed var(--border);
+  border-radius: 12px;
+  background: #f4f9f8;
+}
+
+.abx-hint {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
