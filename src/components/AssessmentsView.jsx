@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { supabase } from '../supabaseClient'
 import { useAuth } from '../context/AuthContext'
 import { todayLocal } from '../lib/date'
+import PageHero, { StatCard, Icons } from './PageHero'
 
 const STATUS_OPTIONS = ['Asesmen Baru', 'Asesmen Ulang', 'Pulang', 'Konfirmasi']
 
@@ -52,6 +53,7 @@ export default function AssessmentsView({ mode = 'mine' }) {
   const [error, setError] = useState('')
   const [copiedId, setCopiedId] = useState(null)
   const [selectedIds, setSelectedIds] = useState(() => new Set())
+  const [updatedAt, setUpdatedAt] = useState(null)
 
   useEffect(() => {
     supabase
@@ -79,6 +81,7 @@ export default function AssessmentsView({ mode = 'mine' }) {
     if (isMineMode) query = query.eq('pharmacist_id', session.user.id)
     const { data, error } = await query
     if (!error) setRows(data || [])
+    setUpdatedAt(new Date())
     setLoading(false)
   }
 
@@ -185,20 +188,52 @@ export default function AssessmentsView({ mode = 'mine' }) {
     else loadRows()
   }
 
+  const totalEso = visibleRows.filter((r) => r.ada_eso).length
+  const totalMeso = visibleRows.filter((r) => r.meso_dilaporkan).length
+  const fmtTime = (d) => d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })
+  const fmtStamp = (iso) => (iso ? new Date(iso).toLocaleString('id-ID') : '')
+
   return (
-    <div className="page page--wide">
-      <div className="page-header">
-        <h1>{isMineMode ? 'Asesmen Pasien (Saya)' : 'Semua Asesmen Pasien'}</h1>
-        <div className="page-header-actions">
-          <input
-            type="text"
-            className="search-input"
-            placeholder="Cari nama pasien…"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
+    <>
+      <PageHero
+        wide
+        title={isMineMode ? 'Asesmen Pasien' : 'Semua Asesmen Pasien'}
+        subtitle={
+          isMineMode
+            ? 'Catatan asesmen harian pasien oleh apoteker klinis (milik saya)'
+            : 'Catatan asesmen pasien dari seluruh apoteker klinis'
+        }
+        tabs={[
+          { to: '/assessments', label: 'Asesmen Saya', end: true },
+          { to: '/assessments/all', label: 'Semua Asesmen' },
+        ]}
+        action={isMineMode ? <button onClick={startNew}>+ Asesmen baru</button> : null}
+      />
+
+      <div className="page page--wide page-body">
+        <div className="stats-row no-print">
+          <StatCard
+            icon={Icons.patients}
+            tone="teal"
+            value={loading ? '—' : visibleRows.length}
+            label={isMineMode ? `Pasien saya · ${filterDate}` : `Total pasien · ${filterDate}`}
           />
-          <input type="date" value={filterDate} onChange={(e) => setFilterDate(e.target.value)} />
-          <select value={filterWard} onChange={(e) => setFilterWard(e.target.value)}>
+          <StatCard icon={Icons.alert} tone="rose" value={loading ? '—' : totalEso} label="Pasien dengan ESO" />
+          <StatCard icon={Icons.report} tone="violet" value={loading ? '—' : totalMeso} label="MESO dilaporkan" />
+        </div>
+
+        <div className="toolbar no-print">
+          <label className="toolbar-search">
+            {Icons.search}
+            <input
+              type="text"
+              placeholder="Cari nama pasien…"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </label>
+          <input type="date" className="toolbar-date" value={filterDate} onChange={(e) => setFilterDate(e.target.value)} />
+          <select className="toolbar-ward" value={filterWard} onChange={(e) => setFilterWard(e.target.value)}>
             <option value="">Semua ruangan</option>
             {wards.map((w) => (
               <option key={w.id} value={w.id}>
@@ -206,31 +241,11 @@ export default function AssessmentsView({ mode = 'mine' }) {
               </option>
             ))}
           </select>
-          {isMineMode && <button onClick={startNew}>+ Asesmen baru</button>}
+          <button type="button" className="btn-outline" onClick={loadRows} disabled={loading}>
+            {Icons.refresh} Muat ulang
+          </button>
+          {updatedAt && <span className="toolbar-time">Diperbarui {fmtTime(updatedAt)}</span>}
         </div>
-      </div>
-
-      {!loading && (
-        <div className="summary-strip no-print">
-          <span>
-            <strong>{visibleRows.length}</strong> pasien
-            {isMineMode ? ' yang saya asesmen' : ''} pada {filterDate}
-          </span>
-          <span className="summary-flags">
-            <span className="flag flag--eso">ESO: {visibleRows.filter((r) => r.ada_eso).length}</span>
-            <span className="flag flag--meso">
-              MESO dilaporkan: {visibleRows.filter((r) => r.meso_dilaporkan).length}
-            </span>
-          </span>
-        </div>
-      )}
-
-      {!isMineMode && (
-        <p className="section-note">
-          Menampilkan asesmen dari semua akun apoteker. Untuk menambah catatan baru, gunakan menu
-          Asesmen Pasien (Saya).
-        </p>
-      )}
 
       {!loading && visibleRows.length > 0 && (
         <div className="print-bar no-print">
@@ -396,7 +411,7 @@ export default function AssessmentsView({ mode = 'mine' }) {
         </form>
       )}
 
-      {loading && <p>Memuat…</p>}
+      {loading && <p className="muted">Memuat…</p>}
       {!loading && visibleRows.length === 0 && (
         <p className="empty-note">
           {search
@@ -422,11 +437,11 @@ export default function AssessmentsView({ mode = 'mine' }) {
           const hasDetail =
             row.catatan_klinis || row.riwayat_alergi || row.riwayat_obat || row.drp_terkonfirmasi || row.feedback_usul
           return (
-            <div
+            <article
               key={row.id}
-              className={`assessment-card assessment-card--${statusSlug} ${isSelected ? 'is-selected-for-print' : ''}`}
+              className={`assessment-card pcard pcard--${statusSlug} ${isSelected ? 'is-selected-for-print' : ''}`}
             >
-              <div className="assessment-card-head">
+              <div className="pcard-top">
                 <label className="print-checkbox no-print" title="Pilih untuk dicetak">
                   <input
                     type="checkbox"
@@ -435,17 +450,13 @@ export default function AssessmentsView({ mode = 'mine' }) {
                     aria-label={`Cetak ${row.nama_pasien}`}
                   />
                 </label>
-                <span className="patient-avatar" aria-hidden="true">
-                  {initials(row.nama_pasien)}
-                </span>
-                <strong className="patient-name">{row.nama_pasien}</strong>
-                <span className={`status-pill status-pill--${statusSlug}`}>{row.status}</span>
+                <h3 className="pcard-name">{row.nama_pasien}</h3>
                 {row.wards && (
                   <span className={`chip chip--level-${row.wards.level}`}>
                     {row.wards.name} · L{row.wards.level}
                   </span>
                 )}
-                {row.nomor_kamar && <span className="chip chip--plain">Kamar {row.nomor_kamar}</span>}
+                {row.nomor_kamar && <span className="chip chip--room">Kamar {row.nomor_kamar}</span>}
                 {row.ada_eso && <span className="flag flag--eso">ESO</span>}
                 {row.ada_eso &&
                   (row.meso_dilaporkan ? (
@@ -453,25 +464,13 @@ export default function AssessmentsView({ mode = 'mine' }) {
                   ) : (
                     <span className="flag flag--pending">Belum lapor MESO</span>
                   ))}
-                {!isMineMode && row.profiles?.full_name && (
-                  <span className="card-meta no-print">oleh {row.profiles.full_name}</span>
-                )}
-                {canEdit && (
-                  <span className="row-actions no-print">
-                    <button className="link-btn" onClick={() => startEdit(row)}>
-                      Ubah
-                    </button>
-                    <button className="link-btn link-btn--danger" onClick={() => handleDelete(row.id)}>
-                      Hapus
-                    </button>
-                  </span>
-                )}
+                <span className={`status-pill status-pill--${statusSlug} pcard-status`}>{row.status}</span>
               </div>
 
               {hasDetail && (
-                <div className="assessment-card-body">
+                <div className="pcard-body">
                   {row.catatan_klinis && (
-                    <div className="field field--wide">
+                    <div className="fbox fbox--wide">
                       <span className="info-label">
                         Diagnosa &amp; terapi
                         {copiedId === row.id && <em className="copied-note"> · tersalin</em>}
@@ -494,35 +493,53 @@ export default function AssessmentsView({ mode = 'mine' }) {
                     </div>
                   )}
                   {row.riwayat_alergi && (
-                    <div className="field field--alergi">
+                    <div className="fbox fbox--alergi">
                       <span className="info-label">Alergi</span>
                       <p>{row.riwayat_alergi}</p>
                     </div>
                   )}
                   {row.riwayat_obat && (
-                    <div className="field">
+                    <div className="fbox">
                       <span className="info-label">Riwayat obat</span>
                       <p>{row.riwayat_obat}</p>
                     </div>
                   )}
                   {row.drp_terkonfirmasi && (
-                    <div className="field field--drp">
+                    <div className="fbox fbox--drp">
                       <span className="info-label">DRP</span>
                       <p>{row.drp_terkonfirmasi}</p>
                     </div>
                   )}
                   {row.feedback_usul && (
-                    <div className="field">
+                    <div className="fbox">
                       <span className="info-label">Feedback / usul</span>
                       <p>{row.feedback_usul}</p>
                     </div>
                   )}
                 </div>
               )}
-            </div>
+
+              <div className="pcard-foot no-print">
+                <span className="pcard-time">
+                  Dicatat {fmtStamp(row.created_at)}
+                  {!isMineMode && row.profiles?.full_name ? ` · oleh ${row.profiles.full_name}` : ''}
+                </span>
+                {canEdit && (
+                  <span className="row-actions">
+                    <button className="link-btn" onClick={() => startEdit(row)}>
+                      Ubah
+                    </button>
+                    <button className="link-btn link-btn--danger" onClick={() => handleDelete(row.id)}>
+                      Hapus
+                    </button>
+                  </span>
+                )}
+              </div>
+            </article>
           )
         })}
       </div>
-    </div>
+      </div>
+    </>
   )
 }
