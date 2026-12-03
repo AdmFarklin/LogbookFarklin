@@ -23,6 +23,10 @@ function emptyForm(tanggal) {
   }
 }
 
+// Input antibiotik opsional saat membuat asesmen baru (tersimpan terpisah dari form asesmen).
+// tanggal kosong = ikut tanggal asesmen.
+const emptyAbx = { aktif: false, nama: '', tanggal: '', catatan: '' }
+
 function EmptyIllustration() {
   return (
     <svg
@@ -75,6 +79,7 @@ export default function AssessmentsView({ mode = 'mine' }) {
   const [selectedIds, setSelectedIds] = useState(() => new Set())
   const [updatedAt, setUpdatedAt] = useState(null)
   const [toast, setToast] = useState(null)
+  const [abx, setAbx] = useState(emptyAbx)
 
   useEffect(() => {
     supabase
@@ -164,6 +169,7 @@ export default function AssessmentsView({ mode = 'mine' }) {
   function startNew() {
     setEditingId(null)
     setForm(emptyForm(filterDate))
+    setAbx(emptyAbx)
     setError('')
     setShowForm(true)
   }
@@ -184,12 +190,46 @@ export default function AssessmentsView({ mode = 'mine' }) {
       ada_eso: !!row.ada_eso,
       meso_dilaporkan: !!row.meso_dilaporkan,
     })
+    setAbx(emptyAbx)
     setError('')
     setShowForm(true)
   }
 
+  // Catat antibiotik ke tabel antibiotic_monitoring (dipanggil setelah asesmen baru berhasil disimpan).
+  // Tidak membuat baris ganda bila pasien yang sama sudah punya antibiotik aktif dengan nama yang sama.
+  async function saveAntibiotic() {
+    const namaPasien = form.nama_pasien.trim()
+    const namaAbx = abx.nama.trim()
+    const esc = (t) => t.replace(/[\\%_]/g, '\\$&')
+
+    const { data: existing, error: checkError } = await supabase
+      .from('antibiotic_monitoring')
+      .select('id')
+      .eq('is_active', true)
+      .ilike('nama_pasien', esc(namaPasien))
+      .ilike('nama_antibiotik', esc(namaAbx))
+      .limit(1)
+    if (checkError) return { status: 'error', message: checkError.message }
+    if (existing && existing.length > 0) return { status: 'exists' }
+
+    const { error: insertError } = await supabase.from('antibiotic_monitoring').insert({
+      nama_pasien: namaPasien,
+      ward_id: Number(form.ward_id),
+      nama_antibiotik: namaAbx,
+      tanggal_mulai: abx.tanggal || form.tanggal,
+      catatan: abx.catatan.trim() || null,
+      created_by: session.user.id,
+    })
+    if (insertError) return { status: 'error', message: insertError.message }
+    return { status: 'ok' }
+  }
+
   async function handleSubmit(e) {
     e.preventDefault()
+    if (!editingId && abx.aktif && !abx.nama.trim()) {
+      setError('Isi nama antibiotik, atau hapus centang antibiotik.')
+      return
+    }
     setSaving(true)
     setError('')
 
@@ -205,6 +245,9 @@ export default function AssessmentsView({ mode = 'mine' }) {
       ? await supabase.from('assessments').update(payload).eq('id', editingId)
       : await supabase.from('assessments').insert({ ...payload, pharmacist_id: session.user.id })
 
+    let abxResult = null
+    if (!result.error && !editingId && abx.aktif) abxResult = await saveAntibiotic()
+
     setSaving(false)
     if (result.error) {
       setError('Gagal menyimpan: ' + result.error.message)
@@ -212,7 +255,20 @@ export default function AssessmentsView({ mode = 'mine' }) {
     }
     setShowForm(false)
     loadRows()
-    showToast(editingId ? 'Asesmen diperbarui' : 'Asesmen disimpan')
+    if (abxResult?.status === 'error') {
+      alert(
+        'Asesmen tersimpan, tetapi antibiotik gagal dicatat: ' +
+          abxResult.message +
+          '\nTambahkan manual lewat menu Monitoring Antibiotik.'
+      )
+      showToast('Asesmen disimpan')
+    } else if (abxResult?.status === 'exists') {
+      showToast('Asesmen disimpan · antibiotik sudah dipantau')
+    } else if (abxResult?.status === 'ok') {
+      showToast('Asesmen disimpan + antibiotik dipantau')
+    } else {
+      showToast(editingId ? 'Asesmen diperbarui' : 'Asesmen disimpan')
+    }
   }
 
   async function handleDelete(id) {
@@ -424,6 +480,57 @@ export default function AssessmentsView({ mode = 'mine' }) {
               />
             </label>
           </div>
+
+          {!editingId && (
+            <>
+              <div className="form-section-title" role="heading" aria-level={3}>
+                Antibiotik (opsional)
+              </div>
+              <label className="check-row">
+                <input
+                  type="checkbox"
+                  checked={abx.aktif}
+                  onChange={(e) => setAbx({ ...abx, aktif: e.target.checked })}
+                />
+                Pasien menggunakan antibiotik — catat ke Monitoring Antibiotik
+              </label>
+              {abx.aktif && (
+                <div className="abx-box">
+                  <div className="form-grid">
+                    <label>
+                      Nama antibiotik
+                      <input
+                        value={abx.nama}
+                        onChange={(e) => setAbx({ ...abx, nama: e.target.value })}
+                        placeholder="mis. Ceftriaxone 2 g IV"
+                        required
+                      />
+                    </label>
+                    <label>
+                      Tanggal mulai
+                      <input
+                        type="date"
+                        value={abx.tanggal || form.tanggal}
+                        onChange={(e) => setAbx({ ...abx, tanggal: e.target.value })}
+                        required
+                      />
+                    </label>
+                  </div>
+                  <label>
+                    Catatan antibiotik (opsional)
+                    <textarea
+                      rows={2}
+                      value={abx.catatan}
+                      onChange={(e) => setAbx({ ...abx, catatan: e.target.value })}
+                    />
+                  </label>
+                  <p className="abx-hint">
+                    Data masuk ke menu Monitoring Antibiotik; penanda evaluasi muncul otomatis sesuai interval hari.
+                  </p>
+                </div>
+              )}
+            </>
+          )}
 
           <div className="form-section-title" role="heading" aria-level={3}>
             Tindak Lanjut
