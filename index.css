@@ -861,7 +861,7 @@ label {
   }
 }
 
-/* ---------------- Upgrade: tampilan kartu asesmen + penanda ESO/MESO ---------------- */
+/* ---------------- Upgrade: kartu asesmen ringkas (selebar layar) + penanda ESO/MESO ---------------- */
 
 :root {
   --accent-warn: #8a5a00;
@@ -874,13 +874,19 @@ label {
   --level-3-soft: #f8e0d8;
 }
 
+/* Halaman logbook memakai seluruh lebar layar di samping sidebar */
+.app-main:has(.page--wide) {
+  max-width: none;
+  margin: 0;
+}
+
 .summary-strip {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 0.6rem;
-  margin-bottom: 1rem;
+  margin-bottom: 0.8rem;
   font-size: 0.88rem;
   color: var(--muted);
 }
@@ -896,13 +902,25 @@ label {
   gap: 0.5rem;
 }
 
-/* Kartu */
+/* Daftar: satu kartu per baris, selebar layar */
+.page--wide .assessment-list {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  grid-template-columns: none;
+  gap: 0.5rem;
+}
+
+.assessment-card {
+  width: 100%;
+}
+
 .assessment-card {
   --stripe: var(--primary);
-  padding: 0;
-  overflow: hidden;
   position: relative;
-  transition: transform 0.15s ease, box-shadow 0.15s ease;
+  overflow: hidden;
+  padding: 0.55rem 0.9rem 0.55rem 1.15rem;
+  transition: box-shadow 0.15s ease;
 }
 
 .assessment-card::before {
@@ -913,12 +931,10 @@ label {
   bottom: 0;
   width: 5px;
   background: var(--stripe);
-  z-index: 1;
 }
 
 .assessment-card:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 4px 16px rgba(28, 35, 33, 0.1);
+  box-shadow: 0 3px 12px rgba(28, 35, 33, 0.1);
 }
 
 .assessment-card--asesmen-baru {
@@ -934,75 +950,46 @@ label {
   --stripe: var(--accent-review);
 }
 
-.assessment-card-identity {
-  background: #faf9f5;
-  padding: 1rem 1rem 1rem 1.4rem;
-  gap: 0.55rem;
-}
-
-.assessment-card-clinical {
-  padding: 1rem 1.2rem 1rem 0;
-  gap: 0.7rem;
-}
-
-@media (min-width: 901px) {
-  .assessment-card--split {
-    grid-template-columns: 230px 1fr;
-    gap: 0;
-  }
-
-  .assessment-card-clinical {
-    padding-left: 1.2rem;
-  }
-}
-
-@media (max-width: 900px) {
-  .assessment-card-clinical {
-    padding: 0 1.2rem 1rem;
-  }
-}
-
-.patient-head {
+/* Baris atas: identitas pasien dalam satu baris */
+.assessment-card-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 0.7rem;
+  justify-content: flex-start;
+  gap: 0.4rem 0.55rem;
+  margin-bottom: 0;
 }
 
-.patient-head-text {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 0.25rem;
-  min-width: 0;
+.assessment-card-head .print-checkbox {
+  margin-right: -0.1rem;
 }
 
 .patient-avatar {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 42px;
-  height: 42px;
+  width: 28px;
+  height: 28px;
   border-radius: 50%;
   flex-shrink: 0;
   background: var(--primary-soft);
   color: var(--primary-dark);
   font-weight: 700;
-  font-size: 0.9rem;
-  border: 2px solid var(--surface);
-  box-shadow: 0 0 0 1px var(--border);
+  font-size: 0.7rem;
 }
 
-.assessment-card-identity .patient-name {
-  font-size: 1rem;
-  line-height: 1.25;
-  overflow-wrap: anywhere;
+.assessment-card-head .patient-name {
+  font-size: 0.98rem;
 }
 
-.chip-row,
-.flag-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.35rem;
+.assessment-card-head .row-actions {
+  margin-left: auto;
+  gap: 0.8rem;
+}
+
+.card-meta {
+  font-size: 0.78rem;
+  color: var(--muted);
 }
 
 .chip,
@@ -1011,7 +998,7 @@ label {
   align-items: center;
   font-size: 0.72rem;
   font-weight: 600;
-  padding: 0.2em 0.6em;
+  padding: 0.18em 0.6em;
   border-radius: 6px;
   white-space: nowrap;
 }
@@ -1060,45 +1047,66 @@ label {
   border: 1px solid #e3c277;
 }
 
-.card-meta {
-  font-size: 0.78rem;
-  color: var(--muted);
+/* Baris isi: hanya kolom yang terisi, mengalir selebar layar */
+.assessment-card-body {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 0.4rem 1.2rem;
+  margin-top: 0.45rem;
+  padding-top: 0.45rem;
+  border-top: 1px dashed var(--border);
 }
 
-/* Blok isi klinis */
-.info-block {
-  border-left: 3px solid var(--border);
-  padding: 0.1rem 0 0.1rem 0.75rem;
+@media (min-width: 901px) {
+  .field--wide {
+    grid-column: span 2;
+  }
 }
 
-.info-block--alergi {
-  border-left-color: var(--accent-review);
-  background: linear-gradient(90deg, var(--accent-review-soft), transparent 70%);
+.field {
+  min-width: 0;
 }
 
-.info-block--drp {
-  border-left-color: var(--accent-warn);
-  background: linear-gradient(90deg, var(--accent-warn-soft), transparent 70%);
+.field--alergi .info-label {
+  color: var(--accent-review);
+}
+
+.field--drp .info-label {
+  color: var(--accent-warn);
 }
 
 .info-label {
   display: block;
-  font-size: 0.7rem;
+  font-size: 0.68rem;
   font-weight: 700;
   letter-spacing: 0.05em;
   text-transform: uppercase;
   color: var(--muted);
 }
 
-.info-block p {
-  margin: 0.15em 0 0;
+.copied-note {
+  font-style: normal;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--accent-success);
 }
 
-.info-block .copyable-text {
-  margin-left: -0.5em;
+.field p {
+  margin: 0.05em 0 0;
+  font-size: 0.88rem;
+  line-height: 1.4;
+}
+
+.field .copyable-text {
+  margin: 0.05em 0 0 -0.4em;
+  padding: 0.1em 0.4em;
 }
 
 /* Header halaman: tombol tidak terpotong, filter turun baris di layar sempit */
+.page-header {
+  margin-bottom: 0.8rem;
+}
+
 .page-header-actions button {
   white-space: nowrap;
 }
@@ -1112,6 +1120,11 @@ label {
   .page-header-actions input[type='date'] {
     flex: 1 1 140px;
     width: auto;
+  }
+
+  .assessment-card-head .row-actions {
+    margin-left: 0;
+    width: 100%;
   }
 }
 
@@ -1280,37 +1293,48 @@ label {
   }
 }
 
-/* Penyesuaian cetak untuk tampilan kartu baru */
+/* Penyesuaian cetak untuk kartu ringkas */
 @media print {
   .assessment-card.is-selected-for-print {
+    display: block !important;
     overflow: visible;
+    padding: 5pt 8pt;
+    margin-bottom: 6pt;
   }
 
-  .assessment-card-identity {
-    background: none;
-    padding: 0 6pt 0 0;
-  }
-
-  .assessment-card-clinical {
-    padding: 0;
-    gap: 3pt;
-  }
-
+  .assessment-card::before,
   .patient-avatar,
-  .summary-strip,
-  .assessment-card::before {
+  .summary-strip {
     display: none !important;
   }
 
-  .info-block,
-  .info-block--alergi,
-  .info-block--drp {
-    background: none;
-    border-left: 2px solid #999;
+  .assessment-card-head {
+    gap: 3pt 5pt;
+  }
+
+  .assessment-card-body {
+    display: block;
+    margin-top: 3pt;
+    padding-top: 3pt;
+    border-top: 1px dotted #999;
+  }
+
+  .field {
+    margin-bottom: 2pt;
+  }
+
+  .field .copyable-text {
+    margin: 0;
+    padding: 0;
+  }
+
+  .field p {
+    font-size: 9pt;
   }
 
   .chip,
-  .flag {
+  .flag,
+  .status-pill {
     background: none !important;
     color: #333 !important;
     border: 1px solid #999;
