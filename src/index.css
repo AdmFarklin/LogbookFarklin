@@ -2079,3 +2079,148 @@ body {
 .abx-add {
   align-self: flex-start;
 }
+
+/* ---------------- Cetak v2: ringkas di A4 + kolom catatan ---------------- */
+
+.print-notes {
+  display: none;
+}
+
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 10mm;
+  }
+
+  body {
+    font-size: 9pt;
+    line-height: 1.35;
+    color: #000;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  /* Kop halaman */
+  .print-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 8pt;
+    margin-bottom: 6pt;
+    padding-bottom: 3pt;
+    font-size: 8.5pt;
+    color: #000;
+    border-bottom: 1.5pt solid #0b3d47;
+  }
+
+  .print-header strong {
+    font-size: 10.5pt;
+    color: #0b3d47;
+  }
+
+  /* Satu pasien = satu blok: [data klinis | kolom catatan] */
+  .assessment-card.is-selected-for-print {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) 42mm;
+    grid-template-areas:
+      'top top'
+      'body notes';
+    column-gap: 7pt;
+    row-gap: 3pt;
+    margin: 0 0 5pt;
+    padding: 3pt 6pt 4pt 7pt;
+    border: 0.6pt solid #8a9694;
+    border-left: 3pt solid var(--stripe-a);
+    border-radius: 3pt;
+    box-shadow: none;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .assessment-card.is-selected-for-print .pcard-top {
+    grid-area: top;
+    gap: 2pt 4pt;
+    padding-bottom: 2pt;
+    border-bottom: 0.4pt solid #b9c4c2;
+  }
+
+  .assessment-card.is-selected-for-print .pcard-name {
+    font-size: 10.5pt;
+    line-height: 1.2;
+  }
+
+  .assessment-card.is-selected-for-print .chip,
+  .assessment-card.is-selected-for-print .flag,
+  .assessment-card.is-selected-for-print .status-pill {
+    padding: 0.1em 0.55em;
+    font-size: 7pt;
+  }
+
+  /* Data klinis: 2 kolom, diagnosa/terapi selebar baris */
+  .assessment-card.is-selected-for-print .pcard-body {
+    grid-area: body;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 2pt 8pt;
+    margin: 0;
+    padding: 0;
+    border-top: none;
+  }
+
+  .assessment-card.is-selected-for-print .fbox--wide {
+    grid-column: 1 / -1;
+  }
+
+  .assessment-card.is-selected-for-print .info-label {
+    font-size: 6.5pt;
+    letter-spacing: 0.08em;
+    color: #0b3d47;
+  }
+
+  .assessment-card.is-selected-for-print .fbox p {
+    margin: 0;
+    font-size: 8.5pt;
+    line-height: 1.3;
+  }
+
+  .assessment-card.is-selected-for-print .fbox--alergi .info-label {
+    color: #b4452a;
+  }
+
+  .assessment-card.is-selected-for-print .fbox--alergi p {
+    font-weight: 600;
+  }
+
+  .assessment-card.is-selected-for-print .copied-note {
+    display: none;
+  }
+
+  /* Kolom catatan bergaris untuk tulisan tangan saat visite */
+  .assessment-card.is-selected-for-print .print-notes {
+    grid-area: notes;
+    display: flex;
+    flex-direction: column;
+    min-height: 18mm;
+    padding: 1.5pt 3pt;
+    border: 0.6pt solid #8a9694;
+    border-radius: 2pt;
+    background-image: repeating-linear-gradient(
+      to bottom,
+      transparent 0,
+      transparent 4.6mm,
+      #c3cecc 4.6mm,
+      #c3cecc 5mm
+    );
+    background-position: 0 3.2mm;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .print-notes span {
+    font-size: 6.5pt;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #4a5450;
+  }
+}
