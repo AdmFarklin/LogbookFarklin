@@ -78,8 +78,17 @@ function HeroArt() {
  * Banner judul halaman bergaya farmasi klinis.
  * tabs: [{ to, label, end? }]  -> tab pil (pindah halaman)
  * action: node tambahan di sisi kanan baris tab (mis. tombol tambah)
+ * breadcrumb: (opsional) array string, mis. ['Beranda', 'Asesmen']; item terakhir = halaman aktif
  */
-export default function PageHero({ title, subtitle, badge = 'Farmasi Klinis · Instalasi Farmasi', tabs, action, wide }) {
+export default function PageHero({
+  title,
+  subtitle,
+  badge = 'Farmasi Klinis · Instalasi Farmasi',
+  tabs,
+  action,
+  wide,
+  breadcrumb = null,
+}) {
   return (
     <header className={`hero ${wide ? 'hero--wide' : ''}`}>
       <div className="hero-inner">
@@ -88,6 +97,17 @@ export default function PageHero({ title, subtitle, badge = 'Farmasi Klinis · I
             {Icons.pill}
           </span>
           <div className="hero-text">
+            {Array.isArray(breadcrumb) && breadcrumb.length > 0 && (
+              <nav className="hero-breadcrumb" aria-label="Breadcrumb">
+                <ol>
+                  {breadcrumb.map((item, i) => (
+                    <li key={`${i}-${item}`} aria-current={i === breadcrumb.length - 1 ? 'page' : undefined}>
+                      {item}
+                    </li>
+                  ))}
+                </ol>
+              </nav>
+            )}
             <h1>{title}</h1>
             {subtitle && <p>{subtitle}</p>}
             <span className="hero-badge">{badge}</span>
@@ -114,12 +134,32 @@ export default function PageHero({ title, subtitle, badge = 'Farmasi Klinis · I
   )
 }
 
-export function StatCard({ icon, tone = 'teal', value, label }) {
+/**
+ * trend (opsional): { dir: 'up' | 'down', value: number, label?: string }
+ * -> menampilkan penanda kecil ▲/▼ di samping angka.
+ */
+export function StatCard({ icon, tone = 'teal', value, label, trend }) {
+  const hasTrend = !!trend && (trend.dir === 'up' || trend.dir === 'down')
+  const trendText = hasTrend
+    ? `${trend.dir === 'up' ? 'naik' : 'turun'} ${trend.value}${trend.label ? ` ${trend.label}` : ''}`
+    : ''
   return (
     <div className="stat2">
       <span className={`stat2-icon stat2-icon--${tone}`}>{icon}</span>
       <div className="stat2-text">
-        <strong>{value}</strong>
+        {hasTrend ? (
+          <div className="stat2-value">
+            <strong>{value}</strong>
+            <span className={`stat2-trend stat2-trend--${trend.dir}`} title={trendText}>
+              <span aria-hidden="true">
+                {trend.dir === 'up' ? '▲' : '▼'} {trend.value}
+              </span>
+              <span className="sr-only">{trendText}</span>
+            </span>
+          </div>
+        ) : (
+          <strong>{value}</strong>
+        )}
         <span>{label}</span>
       </div>
     </div>
