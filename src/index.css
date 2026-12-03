@@ -2080,7 +2080,7 @@ body {
   align-self: flex-start;
 }
 
-/* ---------------- Cetak v2: ringkas di A4 + kolom catatan ---------------- */
+/* ---------------- Cetak v2: padat ±10 pasien per A4 + kolom catatan ---------------- */
 
 .print-notes {
   display: none;
@@ -2089,12 +2089,12 @@ body {
 @media print {
   @page {
     size: A4 portrait;
-    margin: 10mm;
+    margin: 8mm;
   }
 
   body {
-    font-size: 9pt;
-    line-height: 1.35;
+    font-size: 8pt;
+    line-height: 1.25;
     color: #000;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
@@ -2106,81 +2106,97 @@ body {
     justify-content: space-between;
     align-items: baseline;
     gap: 8pt;
-    margin-bottom: 6pt;
-    padding-bottom: 3pt;
-    font-size: 8.5pt;
+    margin-bottom: 4pt;
+    padding-bottom: 2pt;
+    font-size: 8pt;
     color: #000;
     border-bottom: 1.5pt solid #0b3d47;
   }
 
   .print-header strong {
-    font-size: 10.5pt;
+    font-size: 10pt;
     color: #0b3d47;
   }
 
-  /* Satu pasien = satu blok: [data klinis | kolom catatan] */
+  /* Satu pasien = satu baris: [identitas | data klinis | catatan] */
   .assessment-card.is-selected-for-print {
     display: grid !important;
-    grid-template-columns: minmax(0, 1fr) 42mm;
-    grid-template-areas:
-      'top top'
-      'body notes';
-    column-gap: 7pt;
-    row-gap: 3pt;
-    margin: 0 0 5pt;
-    padding: 3pt 6pt 4pt 7pt;
+    grid-template-columns: 36mm minmax(0, 1fr) 34mm;
+    grid-template-areas: 'id body notes';
+    column-gap: 5pt;
+    margin: 0 0 3pt;
+    padding: 2pt 4pt 2pt 6pt;
     border: 0.6pt solid #8a9694;
     border-left: 3pt solid var(--stripe-a);
-    border-radius: 3pt;
+    border-radius: 2pt;
     box-shadow: none;
     break-inside: avoid;
     page-break-inside: avoid;
   }
 
+  /* Kolom identitas */
   .assessment-card.is-selected-for-print .pcard-top {
-    grid-area: top;
-    gap: 2pt 4pt;
-    padding-bottom: 2pt;
-    border-bottom: 0.4pt solid #b9c4c2;
+    grid-area: id;
+    display: flex;
+    flex-wrap: wrap;
+    align-content: flex-start;
+    gap: 1.5pt 3pt;
+    padding: 0 4pt 0 0;
+    border-right: 0.4pt solid #b9c4c2;
+    border-bottom: none;
   }
 
   .assessment-card.is-selected-for-print .pcard-name {
-    font-size: 10.5pt;
-    line-height: 1.2;
+    width: 100%;
+    font-size: 9pt;
+    line-height: 1.15;
+  }
+
+  .assessment-card.is-selected-for-print .pcard-status {
+    margin-left: 0;
   }
 
   .assessment-card.is-selected-for-print .chip,
   .assessment-card.is-selected-for-print .flag,
   .assessment-card.is-selected-for-print .status-pill {
-    padding: 0.1em 0.55em;
-    font-size: 7pt;
+    padding: 0.05em 0.5em;
+    font-size: 6.5pt;
   }
 
-  /* Data klinis: 2 kolom, diagnosa/terapi selebar baris */
+  /* Data klinis: label sebaris (run-in), 2 kolom, diagnosa/terapi selebar baris */
   .assessment-card.is-selected-for-print .pcard-body {
     grid-area: body;
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 2pt 8pt;
+    display: block;
     margin: 0;
     padding: 0;
     border-top: none;
   }
 
+  /* Alergi, riwayat obat, DRP, feedback mengalir sebaris agar hemat tinggi */
+  .assessment-card.is-selected-for-print .fbox {
+    display: inline;
+    margin: 0 7pt 0 0;
+    padding: 0;
+  }
+
   .assessment-card.is-selected-for-print .fbox--wide {
-    grid-column: 1 / -1;
+    display: block;
+    margin: 0 0 1.5pt;
   }
 
   .assessment-card.is-selected-for-print .info-label {
-    font-size: 6.5pt;
+    display: inline;
+    margin-right: 3pt;
+    font-size: 6pt;
     letter-spacing: 0.08em;
     color: #0b3d47;
   }
 
   .assessment-card.is-selected-for-print .fbox p {
+    display: inline;
     margin: 0;
-    font-size: 8.5pt;
-    line-height: 1.3;
+    font-size: 8pt;
+    line-height: 1.25;
   }
 
   .assessment-card.is-selected-for-print .fbox--alergi .info-label {
@@ -2200,8 +2216,8 @@ body {
     grid-area: notes;
     display: flex;
     flex-direction: column;
-    min-height: 18mm;
-    padding: 1.5pt 3pt;
+    min-height: 16mm;
+    padding: 1pt 3pt;
     border: 0.6pt solid #8a9694;
     border-radius: 2pt;
     background-image: repeating-linear-gradient(
@@ -2211,13 +2227,13 @@ body {
       #c3cecc 4.6mm,
       #c3cecc 5mm
     );
-    background-position: 0 3.2mm;
+    background-position: 0 2.6mm;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
 
   .print-notes span {
-    font-size: 6.5pt;
+    font-size: 6pt;
     font-weight: 700;
     letter-spacing: 0.08em;
     text-transform: uppercase;
