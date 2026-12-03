@@ -7,6 +7,7 @@ import PageHero, { StatCard, Icons } from '../components/PageHero'
 
 export default function Dashboard() {
   const [todayCount, setTodayCount] = useState(null)
+  const [todayTrend, setTodayTrend] = useState(null)
   const [reviewList, setReviewList] = useState([])
   const [loading, setLoading] = useState(true)
 
@@ -24,6 +25,13 @@ export default function Dashboard() {
       .select('*', { count: 'exact', head: true })
       .eq('tanggal', today)
 
+    // Hari kemarin (basis tanggal sama dengan `today` di atas) untuk indikator tren
+    const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10)
+    const { count: yesterdayCount, error: yesterdayError } = await supabase
+      .from('assessments')
+      .select('*', { count: 'exact', head: true })
+      .eq('tanggal', yesterday)
+
     const { data: antibiotics } = await supabase
       .from('antibiotic_monitoring')
       .select('*')
@@ -37,6 +45,12 @@ export default function Dashboard() {
       .filter((a) => a.status.level !== 'normal')
       .sort((a, b) => b.hariKe - a.hariKe)
 
+    const diff = (count ?? 0) - (yesterdayCount ?? 0)
+    setTodayTrend(
+      yesterdayError || diff === 0
+        ? null
+        : { dir: diff > 0 ? 'up' : 'down', value: Math.abs(diff), label: 'dibanding kemarin' }
+    )
     setTodayCount(count ?? 0)
     setReviewList(withStatus)
     setLoading(false)
@@ -47,7 +61,13 @@ export default function Dashboard() {
     <PageHero title="Dashboard" subtitle="Ringkasan asesmen harian dan pemantauan antibiotik" />
     <div className="page page-body">
       <div className="stats-row">
-        <StatCard icon={Icons.patients} tone="teal" value={loading ? '—' : todayCount} label="Asesmen hari ini" />
+        <StatCard
+          icon={Icons.patients}
+          tone="teal"
+          value={loading ? '—' : todayCount}
+          label="Asesmen hari ini"
+          trend={loading ? undefined : todayTrend}
+        />
         <StatCard
           icon={Icons.alert}
           tone="rose"

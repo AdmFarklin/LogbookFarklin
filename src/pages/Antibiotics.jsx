@@ -15,6 +15,25 @@ const emptyForm = {
   catatan: '',
 }
 
+function EmptyIllustration() {
+  return (
+    <svg
+      viewBox="0 0 64 64"
+      width="96"
+      height="96"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <rect x="8" y="22" width="48" height="20" rx="10" transform="rotate(-35 32 32)" />
+      <path d="m24 24 16 16" />
+    </svg>
+  )
+}
+
 export default function Antibiotics() {
   const { session, isAdmin } = useAuth()
 
@@ -28,6 +47,7 @@ export default function Antibiotics() {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [reviewDays, setReviewDays] = useState(EVALUATION_THRESHOLD_DAYS)
+  const [toast, setToast] = useState(null)
 
   useEffect(() => {
     supabase
@@ -42,6 +62,16 @@ export default function Antibiotics() {
     loadRows()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showInactive])
+
+  useEffect(() => {
+    if (!toast) return undefined
+    const t = setTimeout(() => setToast(null), 2000)
+    return () => clearTimeout(t)
+  }, [toast])
+
+  function showToast(message) {
+    setToast({ id: Date.now(), message })
+  }
 
   async function loadRows() {
     setLoading(true)
@@ -92,6 +122,7 @@ export default function Antibiotics() {
     }
     setShowForm(false)
     loadRows()
+    showToast(editingId ? 'Data monitoring diperbarui' : 'Data monitoring disimpan')
   }
 
   async function toggleActive(row) {
@@ -103,7 +134,10 @@ export default function Antibiotics() {
     if (!confirm('Hapus catatan monitoring ini?')) return
     const { error } = await supabase.from('antibiotic_monitoring').delete().eq('id', id)
     if (error) alert('Gagal menghapus: ' + error.message)
-    else loadRows()
+    else {
+      loadRows()
+      showToast('Catatan monitoring dihapus')
+    }
   }
 
   return (
@@ -185,11 +219,31 @@ export default function Antibiotics() {
         </form>
       )}
 
-      {loading && <p>Memuat…</p>}
-      {!loading && rows.length === 0 && <p className="empty-note">Belum ada data monitoring antibiotik.</p>}
+      {loading && (
+        <div className="antibiotic-list" aria-busy="true">
+          <span className="sr-only" role="status">
+            Memuat data monitoring…
+          </span>
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="skeleton-card" aria-hidden="true">
+              <div className="skeleton skeleton--title" />
+              <div className="skeleton skeleton--line skeleton--short" />
+            </div>
+          ))}
+        </div>
+      )}
+      {!loading && rows.length === 0 && (
+        <div className="empty-state">
+          <EmptyIllustration />
+          <p>Belum ada data monitoring antibiotik.</p>
+          <button type="button" onClick={startNew}>
+            + Tambah pasien
+          </button>
+        </div>
+      )}
 
       <div className="antibiotic-list">
-        {rows.map((row) => {
+        {!loading && rows.map((row) => {
           const hariKe = hitungHariKe(row.tanggal_mulai)
           const status = statusReview(hariKe, reviewDays)
           const level = row.is_active ? status.level : 'selesai'
@@ -234,6 +288,14 @@ export default function Antibiotics() {
             </div>
           )
         })}
+      </div>
+
+      <div className="toast-region" role="status" aria-live="polite">
+        {toast && (
+          <div className="toast" key={toast.id}>
+            {toast.message}
+          </div>
+        )}
       </div>
     </div>
     </>
