@@ -24,8 +24,10 @@ function emptyForm(tanggal) {
 }
 
 // Input antibiotik opsional saat membuat asesmen baru (tersimpan terpisah dari form asesmen).
+// Satu pasien bisa punya lebih dari satu antibiotik -> items berupa daftar.
 // tanggal kosong = ikut tanggal asesmen.
-const emptyAbx = { aktif: false, nama: '', tanggal: '', catatan: '' }
+const emptyAbxItem = { nama: '', tanggal: '', catatan: '' }
+const emptyAbx = { aktif: false, items: [emptyAbxItem] }
 
 function EmptyIllustration() {
   return (
@@ -195,40 +197,74 @@ export default function AssessmentsView({ mode = 'mine' }) {
     setShowForm(true)
   }
 
-  // Catat antibiotik ke tabel antibiotic_monitoring (dipanggil setelah asesmen baru berhasil disimpan).
-  // Tidak membuat baris ganda bila pasien yang sama sudah punya antibiotik aktif dengan nama yang sama.
-  async function saveAntibiotic() {
+  function updateAbxItem(index, patch) {
+    setAbx((prev) => ({
+      ...prev,
+      items: prev.items.map((item, i) => (i === index ? { ...item, ...patch } : item)),
+    }))
+  }
+
+  function addAbxItem() {
+    setAbx((prev) => ({ ...prev, items: [...prev.items, emptyAbxItem] }))
+  }
+
+  function removeAbxItem(index) {
+    setAbx((prev) => ({ ...prev, items: prev.items.filter((_, i) => i !== index) }))
+  }
+
+  // Catat semua antibiotik ke tabel antibiotic_monitoring (dipanggil setelah asesmen baru berhasil disimpan).
+  // Satu baris per antibiotik. Dilewati bila pasien yang sama sudah punya antibiotik aktif dengan nama yang sama.
+  async function saveAntibiotics() {
     const namaPasien = form.nama_pasien.trim()
-    const namaAbx = abx.nama.trim()
     const esc = (t) => t.replace(/[\\%_]/g, '\\$&')
+    const summary = { ok: 0, exists: 0, failed: [] }
 
-    const { data: existing, error: checkError } = await supabase
-      .from('antibiotic_monitoring')
-      .select('id')
-      .eq('is_active', true)
-      .ilike('nama_pasien', esc(namaPasien))
-      .ilike('nama_antibiotik', esc(namaAbx))
-      .limit(1)
-    if (checkError) return { status: 'error', message: checkError.message }
-    if (existing && existing.length > 0) return { status: 'exists' }
+    for (const item of abx.items) {
+      const namaAbx = item.nama.trim()
+      if (!namaAbx) continue
 
-    const { error: insertError } = await supabase.from('antibiotic_monitoring').insert({
-      nama_pasien: namaPasien,
-      ward_id: Number(form.ward_id),
-      nama_antibiotik: namaAbx,
-      tanggal_mulai: abx.tanggal || form.tanggal,
-      catatan: abx.catatan.trim() || null,
-      created_by: session.user.id,
-    })
-    if (insertError) return { status: 'error', message: insertError.message }
-    return { status: 'ok' }
+      const { data: existing, error: checkError } = await supabase
+        .from('antibiotic_monitoring')
+        .select('id')
+        .eq('is_active', true)
+        .ilike('nama_pasien', esc(namaPasien))
+        .ilike('nama_antibiotik', esc(namaAbx))
+        .limit(1)
+      if (checkError) {
+        summary.failed.push(`${namaAbx}: ${checkError.message}`)
+        continue
+      }
+      if (existing && existing.length > 0) {
+        summary.exists += 1
+        continue
+      }
+
+      const { error: insertError } = await supabase.from('antibiotic_monitoring').insert({
+        nama_pasien: namaPasien,
+        ward_id: Number(form.ward_id),
+        nama_antibiotik: namaAbx,
+        tanggal_mulai: item.tanggal || form.tanggal,
+        catatan: item.catatan.trim() || null,
+        created_by: session.user.id,
+      })
+      if (insertError) summary.failed.push(`${namaAbx}: ${insertError.message}`)
+      else summary.ok += 1
+    }
+    return summary
   }
 
   async function handleSubmit(e) {
     e.preventDefault()
-    if (!editingId && abx.aktif && !abx.nama.trim()) {
-      setError('Isi nama antibiotik, atau hapus centang antibiotik.')
-      return
+    if (!editingId && abx.aktif) {
+      const names = abx.items.map((item) => item.nama.trim().toLowerCase())
+      if (names.some((n) => !n)) {
+        setError('Isi nama setiap antibiotik, atau hapus baris yang kosong.')
+        return
+      }
+      if (new Set(names).size !== names.length) {
+        setError('Ada nama antibiotik yang sama lebih dari sekali.')
+        return
+      }
     }
     setSaving(true)
     setError('')
@@ -245,8 +281,8 @@ export default function AssessmentsView({ mode = 'mine' }) {
       ? await supabase.from('assessments').update(payload).eq('id', editingId)
       : await supabase.from('assessments').insert({ ...payload, pharmacist_id: session.user.id })
 
-    let abxResult = null
-    if (!result.error && !editingId && abx.aktif) abxResult = await saveAntibiotic()
+    let abxSummary = null
+    if (!result.error && !editingId && abx.aktif) abxSummary = await saveAntibiotics()
 
     setSaving(false)
     if (result.error) {
@@ -255,17 +291,20 @@ export default function AssessmentsView({ mode = 'mine' }) {
     }
     setShowForm(false)
     loadRows()
-    if (abxResult?.status === 'error') {
+    if (abxSummary && abxSummary.failed.length > 0) {
       alert(
-        'Asesmen tersimpan, tetapi antibiotik gagal dicatat: ' +
-          abxResult.message +
+        'Asesmen tersimpan, tetapi sebagian antibiotik gagal dicatat:\n' +
+          abxSummary.failed.join('\n') +
           '\nTambahkan manual lewat menu Monitoring Antibiotik.'
       )
-      showToast('Asesmen disimpan')
-    } else if (abxResult?.status === 'exists') {
-      showToast('Asesmen disimpan · antibiotik sudah dipantau')
-    } else if (abxResult?.status === 'ok') {
-      showToast('Asesmen disimpan + antibiotik dipantau')
+      showToast(
+        abxSummary.ok > 0 ? `Asesmen disimpan · ${abxSummary.ok} antibiotik dipantau` : 'Asesmen disimpan'
+      )
+    } else if (abxSummary) {
+      const parts = ['Asesmen disimpan']
+      if (abxSummary.ok > 0) parts.push(`${abxSummary.ok} antibiotik dipantau`)
+      if (abxSummary.exists > 0) parts.push(`${abxSummary.exists} sudah dipantau`)
+      showToast(parts.join(' · '))
     } else {
       showToast(editingId ? 'Asesmen diperbarui' : 'Asesmen disimpan')
     }
@@ -496,36 +535,52 @@ export default function AssessmentsView({ mode = 'mine' }) {
               </label>
               {abx.aktif && (
                 <div className="abx-box">
-                  <div className="form-grid">
-                    <label>
-                      Nama antibiotik
-                      <input
-                        value={abx.nama}
-                        onChange={(e) => setAbx({ ...abx, nama: e.target.value })}
-                        placeholder="mis. Ceftriaxone 2 g IV"
-                        required
-                      />
-                    </label>
-                    <label>
-                      Tanggal mulai
-                      <input
-                        type="date"
-                        value={abx.tanggal || form.tanggal}
-                        onChange={(e) => setAbx({ ...abx, tanggal: e.target.value })}
-                        required
-                      />
-                    </label>
-                  </div>
-                  <label>
-                    Catatan antibiotik (opsional)
-                    <textarea
-                      rows={2}
-                      value={abx.catatan}
-                      onChange={(e) => setAbx({ ...abx, catatan: e.target.value })}
-                    />
-                  </label>
+                  {abx.items.map((item, i) => (
+                    <div key={i} className="abx-item" role="group" aria-label={`Antibiotik ${i + 1}`}>
+                      <div className="abx-item-head">
+                        <span>Antibiotik {i + 1}</span>
+                        {abx.items.length > 1 && (
+                          <button type="button" className="link-btn link-btn--danger" onClick={() => removeAbxItem(i)}>
+                            Hapus
+                          </button>
+                        )}
+                      </div>
+                      <div className="form-grid">
+                        <label>
+                          Nama antibiotik
+                          <input
+                            value={item.nama}
+                            onChange={(e) => updateAbxItem(i, { nama: e.target.value })}
+                            placeholder="mis. Ceftriaxone 2 g IV"
+                            required
+                          />
+                        </label>
+                        <label>
+                          Tanggal mulai
+                          <input
+                            type="date"
+                            value={item.tanggal || form.tanggal}
+                            onChange={(e) => updateAbxItem(i, { tanggal: e.target.value })}
+                            required
+                          />
+                        </label>
+                      </div>
+                      <label>
+                        Catatan (opsional)
+                        <textarea
+                          rows={2}
+                          value={item.catatan}
+                          onChange={(e) => updateAbxItem(i, { catatan: e.target.value })}
+                        />
+                      </label>
+                    </div>
+                  ))}
+                  <button type="button" className="btn-outline abx-add" onClick={addAbxItem}>
+                    + Tambah antibiotik lain
+                  </button>
                   <p className="abx-hint">
-                    Data masuk ke menu Monitoring Antibiotik; penanda evaluasi muncul otomatis sesuai interval hari.
+                    Tiap antibiotik tercatat sebagai satu baris di menu Monitoring Antibiotik; penanda evaluasi muncul
+                    otomatis sesuai interval hari.
                   </p>
                 </div>
               )}
