@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { supabase } from '../supabaseClient'
 import { hitungHariKe, statusReview, EVALUATION_THRESHOLD_DAYS } from '../lib/antibiotic'
 import { getSetting, SETTINGS_KEYS } from '../lib/settings'
+import PageHero, { StatCard, Icons } from '../components/PageHero'
 
 export default function Dashboard() {
   const [todayCount, setTodayCount] = useState(null)
@@ -42,18 +43,17 @@ export default function Dashboard() {
   }
 
   return (
-    <div className="page">
-      <h1>Dashboard</h1>
-
-      <div className="stat-row">
-        <div className="stat-card">
-          <span className="stat-number">{loading ? '—' : todayCount}</span>
-          <span className="stat-label">Asesmen hari ini</span>
-        </div>
-        <div className="stat-card">
-          <span className="stat-number">{loading ? '—' : reviewList.length}</span>
-          <span className="stat-label">Antibiotik perlu perhatian</span>
-        </div>
+    <>
+    <PageHero title="Dashboard" subtitle="Ringkasan asesmen harian dan pemantauan antibiotik" />
+    <div className="page page-body">
+      <div className="stats-row">
+        <StatCard icon={Icons.patients} tone="teal" value={loading ? '—' : todayCount} label="Asesmen hari ini" />
+        <StatCard
+          icon={Icons.alert}
+          tone="rose"
+          value={loading ? '—' : reviewList.length}
+          label="Antibiotik perlu perhatian"
+        />
       </div>
 
       <section>
@@ -80,5 +80,6 @@ export default function Dashboard() {
         <Link to="/antibiotics">+ Tambah antibiotik</Link>
       </div>
     </div>
+    </>
   )
 }

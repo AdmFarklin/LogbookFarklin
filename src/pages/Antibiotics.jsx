@@ -3,6 +3,7 @@ import { supabase } from '../supabaseClient'
 import { useAuth } from '../context/AuthContext'
 import { hitungHariKe, statusReview, EVALUATION_THRESHOLD_DAYS } from '../lib/antibiotic'
 import { getSetting, SETTINGS_KEYS } from '../lib/settings'
+import PageHero from '../components/PageHero'
 
 const todayStr = new Date().toISOString().slice(0, 10)
 
@@ -106,9 +107,10 @@ export default function Antibiotics() {
   }
 
   return (
-    <div className="page">
-      <div className="page-header">
-        <h1>Monitoring Antibiotik</h1>
+    <>
+    <PageHero title="Monitoring Antibiotik" subtitle="Pemantauan lama penggunaan antibiotik pasien rawat inap" />
+    <div className="page page-body">
+      <div className="page-header page-header--end">
         <div className="page-header-actions">
           <label className="checkbox-label">
             <input
@@ -234,5 +236,6 @@ export default function Antibiotics() {
         })}
       </div>
     </div>
+    </>
   )
 }

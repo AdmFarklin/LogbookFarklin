@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { supabase } from '../supabaseClient'
 import { getSetting, setSetting, SETTINGS_KEYS } from '../lib/settings'
 import { EVALUATION_THRESHOLD_DAYS } from '../lib/antibiotic'
+import PageHero from '../components/PageHero'
 
 const LEVEL_OPTIONS = [1, 2, 3]
 
@@ -125,8 +126,9 @@ export default function Admin() {
   }
 
   return (
-    <div className="page">
-      <h1>Admin</h1>
+    <>
+    <PageHero title="Admin" subtitle="Pengaturan ruangan, level asesmen, dan interval pemantauan" />
+    <div className="page page-body">
 
       <section className="admin-section">
         <h2>Ruangan &amp; Level Asesmen</h2>
@@ -249,5 +251,6 @@ export default function Admin() {
         {reviewDaysError && <p className="form-error">{reviewDaysError}</p>}
       </section>
     </div>
+    </>
   )
 }
