@@ -12,17 +12,22 @@ Level Security), frontend memakai **React + Vite**, dan hosting statis memakai
 - Setiap apoteker hanya bisa **mengubah/menghapus** catatan miliknya sendiri (admin bisa mengubah/menghapus semua, untuk koreksi)
 - Form asesmen pasien harian: ruangan (otomatis menunjukkan level asesmen 1/2/3), nama pasien, diagnosa/DPJP/terapi, riwayat alergi, riwayat obat, DRP terkonfirmasi, feedback/usul, status (asesmen baru/ulang/pulang/konfirmasi)
 - Monitoring antibiotik: nama pasien, nama antibiotik (input bebas), tanggal mulai → sistem otomatis menghitung **hari ke berapa** dan menandai **butuh review** pada hari ke-5, 7, 10, dan 14, serta menandai **evaluasi lanjutan** jika sudah lewat hari ke-14
-- Halaman Admin (placeholder) — disiapkan untuk fitur tarik laporan harian/mingguan/bulanan yang **hanya bisa diakses admin**, menyusul di tahap berikutnya
+- Halaman **Admin** (hanya untuk admin):
+  - **Akun Apoteker** — buat akun login apoteker/admin baru, reset kata sandi, ubah nama/peran, nonaktifkan/aktifkan akun
+  - **Unduh Logbook (Excel)** — tarik data asesmen per rentang tanggal ke file `.xlsx` berformat logbook (satu sheet per apoteker + JUKNIS + REKAPITULASI)
+  - Pengaturan ruangan/level asesmen dan interval pemantauan antibiotik
 
 ## 1. Setup Supabase
 
 1. Buat project baru di [supabase.com](https://supabase.com).
 2. Buka **SQL Editor**, jalankan seluruh isi file [`supabase/schema.sql`](./supabase/schema.sql).
    File ini membuat semua tabel, kebijakan keamanan (RLS), dan mengisi daftar ruangan awal.
-3. Buka **Authentication > Users > Invite user**, undang setiap apoteker dan admin
-   dengan email masing-masing. Baris di tabel `profiles` akan otomatis terbuat.
-4. (Opsional) Perbarui `full_name` di tabel `profiles` supaya nama tampil rapi di aplikasi.
-5. Jadikan satu atau lebih user sebagai admin lewat SQL Editor:
+3. Jalankan juga [`supabase/admin_accounts.sql`](./supabase/admin_accounts.sql) di SQL Editor
+   (menutup celah agar apoteker tidak bisa mengubah perannya sendiri menjadi admin).
+4. Buat **akun admin pertama** lewat **Authentication > Users > Add user** (centang *Auto Confirm User*).
+   Baris di tabel `profiles` akan otomatis terbuat. Akun apoteker berikutnya dibuat dari menu **Admin**
+   di aplikasi (lihat bagian *Manajemen akun apoteker* di bawah).
+5. Jadikan akun tersebut admin lewat SQL Editor:
    ```sql
    update public.profiles set role = 'admin' where id = 'UUID-USER-INI';
    ```
@@ -34,6 +39,44 @@ Level Security), frontend memakai **React + Vite**, dan hosting statis memakai
    Kunci `anon` ini memang akan ikut terekspos di kode frontend — ini normal dan aman
    untuk Supabase **selama Row Level Security aktif dengan benar** (sudah diatur di
    `schema.sql`). Jangan pernah memakai `service_role` key di frontend.
+
+## Manajemen akun apoteker (Edge Function)
+
+Membuat akun login butuh `service_role` key, yang **tidak boleh** ada di frontend. Karena itu halaman
+Admin memanggil Edge Function [`admin-users`](./supabase/functions/admin-users/index.ts) yang berjalan di
+server Supabase dan selalu memeriksa dulu bahwa pemanggilnya adalah admin. Deploy sekali saja:
+
+**Lewat dashboard (tanpa install apa pun)**
+1. Supabase Dashboard > **Edge Functions** > **Deploy a new function** > **Via Editor**.
+2. Beri nama function persis `admin-users`, lalu tempel seluruh isi `supabase/functions/admin-users/index.ts`.
+3. Klik **Deploy**. Biarkan opsi *Verify JWT* tetap aktif.
+
+**Lewat Supabase CLI**
+```bash
+npx supabase login
+npx supabase link --project-ref <PROJECT-REF>
+npx supabase functions deploy admin-users
+```
+
+`SUPABASE_URL` dan `SUPABASE_SERVICE_ROLE_KEY` sudah disediakan otomatis oleh Supabase untuk Edge Function —
+tidak perlu diatur manual dan tidak perlu ditambahkan ke GitHub Secrets.
+
+Cara pakai: login sebagai admin > menu **Admin > Akun Apoteker** > isi nama, email, kata sandi awal
+(bisa diacak), pilih peran > **Buat akun**. Serahkan email dan kata sandi ke apoteker tersebut.
+Akun yang dinonaktifkan tidak bisa login, tetapi seluruh data logbook-nya tetap tersimpan.
+
+## Unduh logbook ke Excel
+
+Menu **Admin > Unduh Logbook (Excel)**: pilih rentang tanggal (atau tombol *Bulan ini* / *Bulan lalu*) dan
+apoteker yang disertakan, lalu **Unduh Excel**. Bila rentang tepat satu bulan penuh, nama file otomatis
+`LOGBOOK_APOTEKER_FARMASI_KLINIS_<BULAN>_<TAHUN>.xlsx`.
+
+Pemetaan kolom (sheet tiap apoteker): `TANGGAL`, `NO` (mulai dari 1 tiap ganti tanggal), `RUANGAN`,
+`NAMA PASIEN, DIAGNOSA, DPJP` (nama pasien + nomor kamar), `TERAPI` (catatan klinis + riwayat alergi + riwayat obat),
+`DRP TERKONFIRMASI`, `FEEDBACK USUL`, `ZONA ASESMEN` (Level 1/2/3 dari data ruangan), dan status
+(`ASSES AWAL` / `ASSES LANJUTAN` / `ASSES PULANG` / `KONFIRMASI RESEP`). Blok PIO (kolom K–R) tetap ada
+tetapi kosong karena modul PIO belum ada di aplikasi. Sheet REKAPITULASI memakai rumus `COUNTIF`
+yang membaca sheet apoteker sampai baris 5000.
 
 ## 2. Jalankan di komputer lokal (opsional, untuk development)
 
@@ -69,11 +112,16 @@ supabase/schema.sql       -> skema database & RLS (jalankan di Supabase SQL Edit
 src/supabaseClient.js     -> koneksi ke Supabase
 src/context/AuthContext.jsx -> status login & profil pengguna
 src/pages/                -> halaman: Login, Dashboard, Assessments, Antibiotics, Admin
+src/components/AccountManager.jsx -> kelola akun apoteker (menu Admin)
+src/components/ExportPanel.jsx    -> unduh logbook Excel (menu Admin)
+src/lib/exportLogbook.js  -> pemetaan data & pembuatan file Excel (ExcelJS)
+src/lib/juknisSheet.js    -> isi sheet JUKNIS pada file Excel
+supabase/admin_accounts.sql          -> migrasi: lindungi kolom role
+supabase/functions/admin-users/      -> Edge Function pengelola akun
 src/lib/antibiotic.js     -> logika hitung hari ke- & status review antibiotik
 ```
 
 ## Rencana lanjutan (belum dibangun)
 
-- Fitur admin untuk menarik & mengekspor rekap laporan harian/mingguan/bulanan
 - Modul PIO (Pelayanan Informasi Obat) dan MESO (Monitoring Efek Samping Obat), sesuai JUKNIS
 - Halaman untuk admin mengelola daftar ruangan tanpa harus lewat SQL

@@ -3,6 +3,8 @@ import { supabase } from '../supabaseClient'
 import { getSetting, setSetting, SETTINGS_KEYS } from '../lib/settings'
 import { EVALUATION_THRESHOLD_DAYS } from '../lib/antibiotic'
 import PageHero from '../components/PageHero'
+import AccountManager from '../components/AccountManager'
+import ExportPanel from '../components/ExportPanel'
 
 const LEVEL_OPTIONS = [1, 2, 3]
 
@@ -127,8 +129,12 @@ export default function Admin() {
 
   return (
     <>
-    <PageHero title="Admin" subtitle="Pengaturan ruangan, level asesmen, dan interval pemantauan" />
+    <PageHero title="Admin" subtitle="Akun apoteker, unduh logbook, ruangan, dan interval pemantauan" />
     <div className="page page-body">
+
+      <AccountManager />
+
+      <ExportPanel />
 
       <section className="admin-section">
         <h2>Ruangan &amp; Level Asesmen</h2>

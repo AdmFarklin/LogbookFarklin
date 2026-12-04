@@ -52,7 +52,7 @@ export default function Login() {
             {loading ? 'Memproses…' : 'Masuk'}
           </button>
         </form>
-        <p className="auth-hint">Akun dibuat oleh admin lewat Supabase Dashboard.</p>
+        <p className="auth-hint">Belum punya akun? Minta admin membuatkannya di menu Admin.</p>
       </div>
     </div>
   )
