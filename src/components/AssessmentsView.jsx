@@ -3,6 +3,7 @@ import { supabase } from '../supabaseClient'
 import { useAuth } from '../context/AuthContext'
 import { todayLocal } from '../lib/date'
 import PageHero, { StatCard, Icons } from './PageHero'
+import WardCombobox from './WardCombobox'
 
 const STATUS_OPTIONS = ['Asesmen Baru', 'Asesmen Ulang', 'Pulang', 'Konfirmasi']
 const PAGE_SIZE = 50
@@ -17,10 +18,10 @@ function fmtDateId(iso) {
   return `${d}/${m}/${y}`
 }
 
-function emptyForm(tanggal) {
+function emptyForm(tanggal, wardId = '') {
   return {
     tanggal,
-    ward_id: '',
+    ward_id: wardId,
     nomor_kamar: '',
     nama_pasien: '',
     catatan_klinis: '',
@@ -78,6 +79,7 @@ export default function AssessmentsView({ mode = 'mine' }) {
   const isMineMode = mode === 'mine'
 
   const [wards, setWards] = useState([])
+  const [lastWardId, setLastWardId] = useState('') // ruangan asesmen terakhir milik apoteker ini
   const [rows, setRows] = useState([])
   const [period, setPeriod] = useState('date')
   const [filterDate, setFilterDate] = useState(todayStr)
@@ -115,6 +117,20 @@ export default function AssessmentsView({ mode = 'mine' }) {
       .order('name')
       .then(({ data }) => setWards(data || []))
   }, [])
+
+  // Ambil ruangan dari asesmen terakhir apoteker ini (tersimpan di database, jadi ikut di perangkat mana pun)
+  useEffect(() => {
+    if (!session?.user?.id) return
+    supabase
+      .from('assessments')
+      .select('ward_id')
+      .eq('pharmacist_id', session.user.id)
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .then(({ data }) => {
+        if (data && data[0]) setLastWardId(String(data[0].ward_id))
+      })
+  }, [session?.user?.id])
 
   useEffect(() => {
     if (isMineMode) return
@@ -251,7 +267,8 @@ export default function AssessmentsView({ mode = 'mine' }) {
 
   function startNew() {
     setEditingId(null)
-    setForm(emptyForm(period === 'date' ? filterDate : todayStr))
+    const lastWard = wards.find((w) => String(w.id) === lastWardId && w.is_active !== false)
+    setForm(emptyForm(period === 'date' ? filterDate : todayStr, lastWard ? String(lastWard.id) : ''))
     setAbx(emptyAbx)
     setError('')
     setShowForm(true)
@@ -366,6 +383,7 @@ export default function AssessmentsView({ mode = 'mine' }) {
     if (!result.error && !editingId && abx.aktif) abxSummary = await saveAntibiotics()
 
     setSaving(false)
+    if (!result.error && !editingId) setLastWardId(String(payload.ward_id))
     if (result.error) {
       setError('Gagal menyimpan: ' + result.error.message)
       return
@@ -548,20 +566,11 @@ export default function AssessmentsView({ mode = 'mine' }) {
             </label>
             <label>
               Ruangan
-              <select
+              <WardCombobox
+                wards={wards}
                 value={form.ward_id}
-                onChange={(e) => setForm({ ...form, ward_id: e.target.value })}
-                required
-              >
-                <option value="">Pilih ruangan…</option>
-                {wards
-                  .filter((w) => w.is_active !== false || w.id === Number(form.ward_id))
-                  .map((w) => (
-                    <option key={w.id} value={w.id}>
-                      {w.name} (Level {w.level}){w.is_active === false ? ' - nonaktif' : ''}
-                    </option>
-                  ))}
-              </select>
+                onChange={(id) => setForm((f) => ({ ...f, ward_id: id }))}
+              />
             </label>
             <label>
               Nomor kamar
