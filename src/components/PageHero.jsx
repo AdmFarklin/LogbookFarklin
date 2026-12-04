@@ -45,33 +45,17 @@ export const Icons = {
       <path d="m20 20-4.2-4.2" />
     </svg>
   ),
+  check: (
+    <svg {...svgProps}>
+      <circle cx="12" cy="12" r="9" />
+      <path d="m8 12.3 2.8 2.8L16.2 9.5" />
+    </svg>
+  ),
   refresh: (
     <svg {...svgProps} width={17} height={17}>
       <path d="M20 12a8 8 0 1 1-2.6-5.9M20 4v4.5h-4.5" />
     </svg>
   ),
-}
-
-/* Ilustrasi garis di sisi kanan hero: papan catatan + kapsul */
-function HeroArt() {
-  return (
-    <svg className="hero-art" viewBox="0 0 120 150" fill="none" aria-hidden="true">
-      <g stroke="rgba(255,255,255,.9)" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
-        <rect x="22" y="22" width="68" height="100" rx="9" fill="rgba(255,255,255,.12)" />
-        <rect x="41" y="12" width="30" height="16" rx="5" fill="rgba(20,168,154,.55)" />
-        <path d="M36 54h12M36 72h12M36 90h12" />
-        <path d="m36 54 3 3 5-6" strokeWidth="0" />
-        <path d="M56 54h22M56 72h22M56 90h14" />
-        <g transform="rotate(-35 88 110)">
-          <rect x="66" y="102" width="44" height="18" rx="9" fill="rgba(255,255,255,.18)" />
-          <path d="M88 102v18" />
-        </g>
-      </g>
-      <g stroke="#7ee0d3" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
-        <path d="m34 55 3 3 5-6M34 73l3 3 5-6" />
-      </g>
-    </svg>
-  )
 }
 
 /**
@@ -93,9 +77,6 @@ export default function PageHero({
     <header className={`hero ${wide ? 'hero--wide' : ''}`}>
       <div className="hero-inner">
         <div className="hero-main">
-          <span className="hero-mark" aria-hidden="true">
-            {Icons.pill}
-          </span>
           <div className="hero-text">
             {Array.isArray(breadcrumb) && breadcrumb.length > 0 && (
               <nav className="hero-breadcrumb" aria-label="Breadcrumb">
@@ -110,9 +91,8 @@ export default function PageHero({
             )}
             <h1>{title}</h1>
             {subtitle && <p>{subtitle}</p>}
-            <span className="hero-badge">{badge}</span>
           </div>
-          <HeroArt />
+          <span className="hero-badge">{badge}</span>
         </div>
 
         {(tabs || action) && (

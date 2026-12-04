@@ -100,7 +100,7 @@ export default function Nav() {
     <>
       <button
         type="button"
-        className="nav-toggle"
+        className={`nav-toggle${open ? ' is-open' : ''}`}
         onClick={() => setOpen((v) => !v)}
         aria-label={open ? 'Tutup menu' : 'Buka menu'}
         aria-expanded={open}
@@ -108,9 +108,9 @@ export default function Nav() {
         {ICONS.menu}
       </button>
 
-      {open && <div className="nav-overlay open" onClick={closeMenu} />}
+      <div className={`nav-overlay${open ? ' open' : ''}`} onClick={closeMenu} aria-hidden="true" />
 
-      <nav className={`app-sidebar${open ? ' open' : ''}`}>
+      <nav className={`app-sidebar${open ? ' open' : ''}`} aria-label="Navigasi utama">
         <div className="sidebar-brand">
           <span className="brand-logo">{ICONS.cross}</span>
           <span className="brand-text">

@@ -142,33 +142,43 @@ export default function Dashboard() {
         />
       </div>
 
-      <section>
+      <section className="panel">
         <h2>Asesmen per apoteker bulan ini</h2>
         {loading && <p>Memuat…</p>}
         {!loading && perPharmacist.length === 0 && (
-          <p className="empty-note">Belum ada asesmen yang tercatat bulan ini.</p>
+          <div className="empty-box">
+            <span className="empty-box-icon">{Icons.check}</span>
+            <p>Belum ada asesmen yang tercatat bulan ini.</p>
+          </div>
         )}
+        {perPharmacist.length > 0 && (
         <div className="pharm-bars">
           {perPharmacist.map((p) => (
             <div key={p.id} className={`pharm-bar ${p.id === session?.user?.id ? 'pharm-bar--me' : ''}`}>
-              <span className="pharm-bar-name">
-                {p.name}
-                {p.id === session?.user?.id ? ' (saya)' : ''}
-              </span>
+              <div className="pharm-bar-head">
+                <span className="pharm-bar-name">
+                  {p.name}
+                  {p.id === session?.user?.id ? ' (saya)' : ''}
+                </span>
+                <strong className="pharm-bar-count">{p.count}</strong>
+              </div>
               <span className="pharm-bar-track">
                 <span className="pharm-bar-fill" style={{ width: `${(p.count / perPharmacist[0].count) * 100}%` }} />
               </span>
-              <strong className="pharm-bar-count">{p.count}</strong>
             </div>
           ))}
         </div>
+        )}
       </section>
 
-      <section>
+      <section className="panel">
         <h2>Perlu review hari ini</h2>
         {loading && <p>Memuat…</p>}
         {!loading && reviewList.length === 0 && (
-          <p className="empty-note">Tidak ada pasien dengan antibiotik yang perlu direview hari ini.</p>
+          <div className="empty-box">
+            <span className="empty-box-icon">{Icons.check}</span>
+            <p>Tidak ada pasien dengan antibiotik yang perlu direview hari ini.</p>
+          </div>
         )}
         <div className="antibiotic-list">
           {reviewList.map((a) => (
