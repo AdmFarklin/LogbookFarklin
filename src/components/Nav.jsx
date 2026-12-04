@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { NavLink } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
+import { THEMES, getSavedTheme, saveTheme } from '../lib/theme'
 
 const svgProps = {
   viewBox: '0 0 24 24',
@@ -88,6 +89,30 @@ function initials(name) {
   return parts.map((p) => p[0]).join('').toUpperCase()
 }
 
+function ThemePicker() {
+  const [current, setCurrent] = useState(getSavedTheme())
+  return (
+    <div className="theme-picker">
+      <div className="nav-section-title">Warna aplikasi</div>
+      <div className="theme-swatches" role="radiogroup" aria-label="Pilih warna aplikasi">
+        {THEMES.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            role="radio"
+            aria-checked={current === t.id}
+            aria-label={t.label}
+            title={t.label}
+            className={`theme-swatch${current === t.id ? ' selected' : ''}`}
+            style={{ background: t.vars.accent }}
+            onClick={() => setCurrent(saveTheme(t.id))}
+          />
+        ))}
+      </div>
+    </div>
+  )
+}
+
 export default function Nav() {
   const { profile, isAdmin, signOut } = useAuth()
   const [open, setOpen] = useState(false)
@@ -138,6 +163,8 @@ export default function Nav() {
             <NavItem to="/admin" icon={ICONS.gear} label="Admin" onClick={closeMenu} />
           </div>
         )}
+
+        <ThemePicker />
 
         <div className="sidebar-user">
           <span className="user-avatar">{initials(profile?.full_name)}</span>

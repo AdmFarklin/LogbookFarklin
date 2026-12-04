@@ -51,6 +51,12 @@ export const Icons = {
       <path d="m8 12.3 2.8 2.8L16.2 9.5" />
     </svg>
   ),
+  calendar: (
+    <svg {...svgProps} width={16} height={16}>
+      <rect x="3.5" y="5" width="17" height="15.5" rx="2.5" />
+      <path d="M3.5 10h17M8 3v4M16 3v4" />
+    </svg>
+  ),
   refresh: (
     <svg {...svgProps} width={17} height={17}>
       <path d="M20 12a8 8 0 1 1-2.6-5.9M20 4v4.5h-4.5" />
@@ -61,6 +67,7 @@ export const Icons = {
 /**
  * Banner judul halaman bergaya farmasi klinis.
  * tabs: [{ to, label, end? }]  -> tab pil (pindah halaman)
+ * icon: (opsional) node ikon di kotak kiri judul; default ikon kapsul
  * action: node tambahan di sisi kanan baris tab (mis. tombol tambah)
  * breadcrumb: (opsional) array string, mis. ['Beranda', 'Asesmen']; item terakhir = halaman aktif
  */
@@ -72,11 +79,21 @@ export default function PageHero({
   action,
   wide,
   breadcrumb = null,
+  icon = Icons.pill,
 }) {
+  const today = new Date().toLocaleDateString('id-ID', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  })
   return (
     <header className={`hero ${wide ? 'hero--wide' : ''}`}>
       <div className="hero-inner">
         <div className="hero-main">
+          <span className="hero-mark" aria-hidden="true">
+            {icon}
+          </span>
           <div className="hero-text">
             {Array.isArray(breadcrumb) && breadcrumb.length > 0 && (
               <nav className="hero-breadcrumb" aria-label="Breadcrumb">
@@ -92,7 +109,13 @@ export default function PageHero({
             <h1>{title}</h1>
             {subtitle && <p>{subtitle}</p>}
           </div>
-          <span className="hero-badge">{badge}</span>
+          <div className="hero-side">
+            <span className="hero-badge">{badge}</span>
+            <span className="hero-date">
+              {Icons.calendar}
+              {today}
+            </span>
+          </div>
         </div>
 
         {(tabs || action) && (

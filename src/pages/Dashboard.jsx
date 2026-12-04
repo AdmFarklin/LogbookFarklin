@@ -9,6 +9,14 @@ import PageHero, { StatCard, Icons } from '../components/PageHero'
 
 const MONTHS_ID = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember']
 
+function greeting() {
+  const h = new Date().getHours()
+  if (h < 11) return 'Selamat pagi'
+  if (h < 15) return 'Selamat siang'
+  if (h < 18) return 'Selamat sore'
+  return 'Selamat malam'
+}
+
 function shiftDay(iso, delta) {
   const [y, m, d] = iso.split('-').map(Number)
   const dt = new Date(Date.UTC(y, m - 1, d + delta))
@@ -33,7 +41,7 @@ async function fetchMonthPharmacistIds(monthStart) {
 }
 
 export default function Dashboard() {
-  const { session } = useAuth()
+  const { session, profile } = useAuth()
   const [monthCount, setMonthCount] = useState(null)
   const [pioMonth, setPioMonth] = useState(null)
   const [perPharmacist, setPerPharmacist] = useState([])
@@ -112,7 +120,7 @@ export default function Dashboard() {
 
   return (
     <>
-    <PageHero title="Dashboard" subtitle="Ringkasan asesmen harian dan pemantauan antibiotik" />
+    <PageHero title="Dashboard" subtitle={`${greeting()}${profile?.full_name ? `, ${profile.full_name}` : ''} — ringkasan asesmen harian dan pemantauan antibiotik`} />
     <div className="page page-body">
       <div className="stats-row">
         <StatCard
