@@ -2414,3 +2414,85 @@ body {
     padding: 0.8rem 0.2rem;
   }
 }
+
+/* ---------------- Update Des 2026: filter periode, ruangan nonaktif, dashboard, PIO ---------------- */
+
+.toolbar-period {
+  min-width: 150px;
+}
+
+.chip--date {
+  background: var(--primary-soft);
+  color: var(--muted);
+}
+
+.load-more {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.9rem;
+  flex-wrap: wrap;
+  padding: 1.2rem 0 0.4rem;
+}
+
+.ward-off {
+  opacity: 0.55;
+}
+
+.ward-off-tag {
+  font-size: 0.8rem;
+  font-style: normal;
+}
+
+.pharm-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  margin: 0.6rem 0 1.6rem;
+}
+
+.pharm-bar {
+  display: grid;
+  grid-template-columns: minmax(130px, 1.2fr) 3fr 36px;
+  align-items: center;
+  gap: 0.75rem;
+  font-size: 0.9rem;
+}
+
+.pharm-bar-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pharm-bar-track {
+  height: 10px;
+  border-radius: 999px;
+  background: var(--border);
+  overflow: hidden;
+}
+
+.pharm-bar-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--primary);
+}
+
+.pharm-bar--me .pharm-bar-name {
+  font-weight: 700;
+}
+
+.pharm-bar-count {
+  text-align: right;
+}
+
+@media (max-width: 640px) {
+  .pharm-bar {
+    grid-template-columns: 1fr 32px;
+  }
+  .pharm-bar-track {
+    grid-column: 1 / -1;
+    order: 3;
+  }
+}

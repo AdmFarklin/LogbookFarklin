@@ -7,6 +7,8 @@ import Dashboard from './pages/Dashboard'
 import Assessments from './pages/Assessments'
 import AllAssessments from './pages/AllAssessments'
 import Antibiotics from './pages/Antibiotics'
+import Pio from './pages/Pio'
+import AllPio from './pages/AllPio'
 import Admin from './pages/Admin'
 
 function Layout({ children }) {
@@ -61,6 +63,26 @@ function AppRoutes() {
           <ProtectedRoute>
             <Layout>
               <Antibiotics />
+            </Layout>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/pio"
+        element={
+          <ProtectedRoute>
+            <Layout>
+              <Pio />
+            </Layout>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/pio/all"
+        element={
+          <ProtectedRoute>
+            <Layout>
+              <AllPio />
             </Layout>
           </ProtectedRoute>
         }

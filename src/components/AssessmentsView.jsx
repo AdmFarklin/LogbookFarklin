@@ -1,10 +1,21 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { supabase } from '../supabaseClient'
 import { useAuth } from '../context/AuthContext'
 import { todayLocal } from '../lib/date'
 import PageHero, { StatCard, Icons } from './PageHero'
 
 const STATUS_OPTIONS = ['Asesmen Baru', 'Asesmen Ulang', 'Pulang', 'Konfirmasi']
+const PAGE_SIZE = 50
+const PERIOD_OPTIONS = [
+  { value: 'date', label: 'Tanggal tertentu' },
+  { value: 'range', label: 'Rentang tanggal' },
+  { value: 'all', label: 'Semua tanggal' },
+]
+
+function fmtDateId(iso) {
+  const [y, m, d] = String(iso).split('-')
+  return `${d}/${m}/${y}`
+}
 
 function emptyForm(tanggal) {
   return {
@@ -68,9 +79,22 @@ export default function AssessmentsView({ mode = 'mine' }) {
 
   const [wards, setWards] = useState([])
   const [rows, setRows] = useState([])
+  const [period, setPeriod] = useState('date')
   const [filterDate, setFilterDate] = useState(todayStr)
+  const [rangeFrom, setRangeFrom] = useState(todayStr)
+  const [rangeTo, setRangeTo] = useState(todayStr)
   const [filterWard, setFilterWard] = useState('')
+  const [filterStatus, setFilterStatus] = useState('')
+  const [filterPharmacist, setFilterPharmacist] = useState('')
+  const [pharmacists, setPharmacists] = useState([])
   const [search, setSearch] = useState('')
+  const [debouncedSearch, setDebouncedSearch] = useState('')
+  const [totalCount, setTotalCount] = useState(0)
+  const [esoCount, setEsoCount] = useState(0)
+  const [mesoCount, setMesoCount] = useState(0)
+  const [limit, setLimit] = useState(PAGE_SIZE)
+  const [loadingMore, setLoadingMore] = useState(false)
+  const requestRef = useRef(0)
   const [form, setForm] = useState(emptyForm(todayStr))
   const [editingId, setEditingId] = useState(null)
   const [showForm, setShowForm] = useState(false)
@@ -93,10 +117,25 @@ export default function AssessmentsView({ mode = 'mine' }) {
   }, [])
 
   useEffect(() => {
-    loadRows()
+    if (isMineMode) return
+    supabase
+      .from('profiles')
+      .select('id, full_name')
+      .order('full_name')
+      .then(({ data }) => setPharmacists(data || []))
+  }, [isMineMode])
+
+  // Pencarian nama pasien ditunda sebentar supaya tidak memanggil server di setiap ketukan
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedSearch(search.trim()), 300)
+    return () => clearTimeout(t)
+  }, [search])
+
+  useEffect(() => {
+    loadRows(PAGE_SIZE)
     setSelectedIds(new Set())
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filterDate, filterWard, mode])
+  }, [period, filterDate, rangeFrom, rangeTo, filterWard, filterStatus, filterPharmacist, debouncedSearch, mode])
 
   useEffect(() => {
     if (!toast) return undefined
@@ -108,24 +147,66 @@ export default function AssessmentsView({ mode = 'mine' }) {
     setToast({ id: Date.now(), message })
   }
 
-  async function loadRows() {
-    setLoading(true)
-    let query = supabase
-      .from('assessments')
-      .select('*, wards(name, level), profiles(full_name)')
-      .eq('tanggal', filterDate)
-      .order('created_at', { ascending: false })
+  // Terapkan semua filter yang aktif ke sebuah query asesmen
+  function applyFilters(query) {
+    if (period === 'date') query = query.eq('tanggal', filterDate)
+    if (period === 'range') {
+      const from = rangeFrom <= rangeTo ? rangeFrom : rangeTo
+      const to = rangeFrom <= rangeTo ? rangeTo : rangeFrom
+      query = query.gte('tanggal', from).lte('tanggal', to)
+    }
     if (filterWard) query = query.eq('ward_id', Number(filterWard))
+    if (filterStatus) query = query.eq('status', filterStatus)
     if (isMineMode) query = query.eq('pharmacist_id', session.user.id)
-    const { data, error } = await query
-    if (!error) setRows(data || [])
-    setUpdatedAt(new Date())
-    setLoading(false)
+    else if (filterPharmacist) query = query.eq('pharmacist_id', filterPharmacist)
+    if (debouncedSearch) query = query.ilike('nama_pasien', `%${debouncedSearch.replace(/[\\%_]/g, '\\$&')}%`)
+    return query
   }
 
-  const visibleRows = rows.filter((row) =>
-    row.nama_pasien.toLowerCase().includes(search.trim().toLowerCase())
-  )
+  async function loadRows(nextLimit = limit) {
+    const reqId = ++requestRef.current
+    const isMore = nextLimit > PAGE_SIZE
+    if (isMore) setLoadingMore(true)
+    else setLoading(true)
+
+    const dataQuery = applyFilters(
+      supabase.from('assessments').select('*, wards(name, level), profiles(full_name)', { count: 'exact' })
+    )
+      .order('tanggal', { ascending: false })
+      .order('created_at', { ascending: false })
+      .range(0, nextLimit - 1)
+    const esoQuery = applyFilters(supabase.from('assessments').select('id', { count: 'exact', head: true })).eq(
+      'ada_eso',
+      true
+    )
+    const mesoQuery = applyFilters(supabase.from('assessments').select('id', { count: 'exact', head: true })).eq(
+      'meso_dilaporkan',
+      true
+    )
+    const [dataRes, esoRes, mesoRes] = await Promise.all([dataQuery, esoQuery, mesoQuery])
+
+    if (reqId !== requestRef.current) return // ada permintaan yang lebih baru
+    if (!dataRes.error) {
+      setRows(dataRes.data || [])
+      setTotalCount(dataRes.count ?? (dataRes.data || []).length)
+      setEsoCount(esoRes.count ?? 0)
+      setMesoCount(mesoRes.count ?? 0)
+      setLimit(nextLimit)
+    }
+    setUpdatedAt(new Date())
+    setLoading(false)
+    setLoadingMore(false)
+  }
+
+  const visibleRows = rows
+  const periodLabel =
+    period === 'date'
+      ? fmtDateId(filterDate)
+      : period === 'range'
+      ? `${fmtDateId(rangeFrom <= rangeTo ? rangeFrom : rangeTo)} – ${fmtDateId(rangeFrom <= rangeTo ? rangeTo : rangeFrom)}`
+      : 'Semua tanggal'
+  const hasMore = rows.length < totalCount
+  const hasActiveFilter = !!(filterWard || filterStatus || filterPharmacist || debouncedSearch)
 
   function toggleSelected(id) {
     setSelectedIds((prev) => {
@@ -170,7 +251,7 @@ export default function AssessmentsView({ mode = 'mine' }) {
 
   function startNew() {
     setEditingId(null)
-    setForm(emptyForm(filterDate))
+    setForm(emptyForm(period === 'date' ? filterDate : todayStr))
     setAbx(emptyAbx)
     setError('')
     setShowForm(true)
@@ -320,8 +401,6 @@ export default function AssessmentsView({ mode = 'mine' }) {
     }
   }
 
-  const totalEso = visibleRows.filter((r) => r.ada_eso).length
-  const totalMeso = visibleRows.filter((r) => r.meso_dilaporkan).length
   const fmtTime = (d) => d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })
   const fmtStamp = (iso) => (iso ? new Date(iso).toLocaleString('id-ID') : '')
 
@@ -347,11 +426,11 @@ export default function AssessmentsView({ mode = 'mine' }) {
           <StatCard
             icon={Icons.patients}
             tone="teal"
-            value={loading ? '—' : visibleRows.length}
-            label={isMineMode ? `Pasien saya · ${filterDate}` : `Total pasien · ${filterDate}`}
+            value={loading ? '—' : totalCount}
+            label={isMineMode ? `Pasien saya · ${periodLabel}` : `Total pasien · ${periodLabel}`}
           />
-          <StatCard icon={Icons.alert} tone="rose" value={loading ? '—' : totalEso} label="Pasien dengan ESO" />
-          <StatCard icon={Icons.report} tone="violet" value={loading ? '—' : totalMeso} label="MESO dilaporkan" />
+          <StatCard icon={Icons.alert} tone="rose" value={loading ? '—' : esoCount} label="Pasien dengan ESO" />
+          <StatCard icon={Icons.report} tone="violet" value={loading ? '—' : mesoCount} label="MESO dilaporkan" />
         </div>
 
         <div className="toolbar no-print">
@@ -364,7 +443,23 @@ export default function AssessmentsView({ mode = 'mine' }) {
               onChange={(e) => setSearch(e.target.value)}
             />
           </label>
-          <input type="date" className="toolbar-date" value={filterDate} onChange={(e) => setFilterDate(e.target.value)} />
+          <select className="toolbar-period" value={period} onChange={(e) => setPeriod(e.target.value)} aria-label="Periode">
+            {PERIOD_OPTIONS.map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+          {period === 'date' && (
+            <input type="date" className="toolbar-date" value={filterDate} onChange={(e) => setFilterDate(e.target.value)} />
+          )}
+          {period === 'range' && (
+            <>
+              <input type="date" className="toolbar-date" value={rangeFrom} onChange={(e) => setRangeFrom(e.target.value)} aria-label="Dari tanggal" />
+              <span className="toolbar-time">s/d</span>
+              <input type="date" className="toolbar-date" value={rangeTo} onChange={(e) => setRangeTo(e.target.value)} aria-label="Sampai tanggal" />
+            </>
+          )}
           <select className="toolbar-ward" value={filterWard} onChange={(e) => setFilterWard(e.target.value)}>
             <option value="">Semua ruangan</option>
             {wards.map((w) => (
@@ -373,7 +468,39 @@ export default function AssessmentsView({ mode = 'mine' }) {
               </option>
             ))}
           </select>
-          <button type="button" className="btn-outline" onClick={loadRows} disabled={loading}>
+          <select className="toolbar-ward" value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)} aria-label="Status">
+            <option value="">Semua status</option>
+            {STATUS_OPTIONS.map((st) => (
+              <option key={st} value={st}>
+                {st}
+              </option>
+            ))}
+          </select>
+          {!isMineMode && (
+            <select className="toolbar-ward" value={filterPharmacist} onChange={(e) => setFilterPharmacist(e.target.value)} aria-label="Apoteker">
+              <option value="">Semua apoteker</option>
+              {pharmacists.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.full_name}
+                </option>
+              ))}
+            </select>
+          )}
+          {(hasActiveFilter || search) && (
+            <button
+              type="button"
+              className="btn-ghost"
+              onClick={() => {
+                setSearch('')
+                setFilterWard('')
+                setFilterStatus('')
+                setFilterPharmacist('')
+              }}
+            >
+              Hapus filter
+            </button>
+          )}
+          <button type="button" className="btn-outline" onClick={() => loadRows(PAGE_SIZE)} disabled={loading}>
             {Icons.refresh} Muat ulang
           </button>
           {updatedAt && <span className="toolbar-time">Diperbarui {fmtTime(updatedAt)}</span>}
@@ -427,11 +554,13 @@ export default function AssessmentsView({ mode = 'mine' }) {
                 required
               >
                 <option value="">Pilih ruangan…</option>
-                {wards.map((w) => (
-                  <option key={w.id} value={w.id}>
-                    {w.name} (Level {w.level})
-                  </option>
-                ))}
+                {wards
+                  .filter((w) => w.is_active !== false || w.id === Number(form.ward_id))
+                  .map((w) => (
+                    <option key={w.id} value={w.id}>
+                      {w.name} (Level {w.level}){w.is_active === false ? ' - nonaktif' : ''}
+                    </option>
+                  ))}
               </select>
             </label>
             <label>
@@ -637,11 +766,11 @@ export default function AssessmentsView({ mode = 'mine' }) {
         <div className="empty-state">
           <EmptyIllustration />
           <p>
-            {search
-              ? 'Tidak ada pasien yang cocok dengan pencarian.'
+            {search || hasActiveFilter
+              ? 'Tidak ada asesmen yang cocok dengan pencarian/filter.'
               : isMineMode
-              ? 'Belum ada asesmen yang kamu buat pada tanggal ini.'
-              : 'Belum ada asesmen pada tanggal ini.'}
+              ? period === 'all' ? 'Belum ada asesmen yang kamu buat.' : 'Belum ada asesmen yang kamu buat pada periode ini.'
+              : period === 'all' ? 'Belum ada asesmen.' : 'Belum ada asesmen pada periode ini.'}
           </p>
           {isMineMode && (
             <button type="button" onClick={startNew}>
@@ -653,7 +782,7 @@ export default function AssessmentsView({ mode = 'mine' }) {
 
       <div className="print-header">
         <span>
-          <strong>Logbook Asesmen Farmasi Klinis</strong> — {filterDate}
+          <strong>Logbook Asesmen Farmasi Klinis</strong> — {periodLabel}
           {filterWard && wards.find((w) => w.id === Number(filterWard))
             ? ` — ${wards.find((w) => w.id === Number(filterWard)).name}`
             : ''}
@@ -685,6 +814,7 @@ export default function AssessmentsView({ mode = 'mine' }) {
                   />
                 </label>
                 <h3 className="pcard-name">{row.nama_pasien}</h3>
+                {period !== 'date' && <span className="chip chip--date">{fmtDateId(row.tanggal)}</span>}
                 {row.wards && (
                   <span className={`chip chip--level-${row.wards.level}`}>
                     {row.wards.name} · L{row.wards.level}
@@ -777,6 +907,19 @@ export default function AssessmentsView({ mode = 'mine' }) {
           )
         })}
       </div>
+
+      {!loading && rows.length > 0 && (
+        <div className="load-more no-print">
+          <span className="muted">
+            Menampilkan {rows.length} dari {totalCount} asesmen
+          </span>
+          {hasMore && (
+            <button type="button" className="btn-outline" onClick={() => loadRows(limit + PAGE_SIZE)} disabled={loadingMore}>
+              {loadingMore ? 'Memuat…' : `Muat ${Math.min(PAGE_SIZE, totalCount - rows.length)} lagi`}
+            </button>
+          )}
+        </div>
+      )}
       </div>
 
       <div className="toast-region no-print" role="status" aria-live="polite">

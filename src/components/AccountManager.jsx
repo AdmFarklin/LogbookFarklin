@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { toLoginEmail } from '../lib/username'
 import { useAuth } from '../context/AuthContext'
 import {
   listUsers,
@@ -78,18 +79,18 @@ export default function AccountManager() {
     setCreateError('')
     setCreated(null)
     if (!form.full_name.trim()) return setCreateError('Nama lengkap wajib diisi.')
-    if (!form.email.trim()) return setCreateError('Email wajib diisi.')
+    if (!form.email.trim()) return setCreateError('Nama pengguna atau email wajib diisi.')
     if (form.password.length < MIN_PASSWORD) return setCreateError(`Kata sandi minimal ${MIN_PASSWORD} karakter.`)
 
     setCreating(true)
     try {
       await createUser({
-        email: form.email.trim(),
+        email: toLoginEmail(form.email),
         password: form.password,
         full_name: form.full_name.trim(),
         role: form.role,
       })
-      setCreated({ name: form.full_name.trim(), email: form.email.trim().toLowerCase(), password: form.password })
+      setCreated({ name: form.full_name.trim(), email: toLoginEmail(form.email), password: form.password })
       setForm(emptyForm())
       setShowPassword(false)
       load()
@@ -189,12 +190,13 @@ export default function AccountManager() {
           />
         </label>
         <label>
-          Email (untuk login)
+          Nama pengguna / email (untuk login)
           <input
-            type="email"
+            type="text"
+            autoCapitalize="none"
             value={form.email}
             onChange={(e) => setForm({ ...form, email: e.target.value })}
-            placeholder="nama@email.com"
+            placeholder="mis. fahri (otomatis menjadi fahri@logbook.local)"
             autoComplete="off"
           />
         </label>

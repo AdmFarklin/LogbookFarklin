@@ -3,9 +3,40 @@ import { Link } from 'react-router-dom'
 import { supabase } from '../supabaseClient'
 import { hitungHariKe, statusReview, EVALUATION_THRESHOLD_DAYS } from '../lib/antibiotic'
 import { getSetting, SETTINGS_KEYS } from '../lib/settings'
+import { todayLocal } from '../lib/date'
+import { useAuth } from '../context/AuthContext'
 import PageHero, { StatCard, Icons } from '../components/PageHero'
 
+const MONTHS_ID = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember']
+
+function shiftDay(iso, delta) {
+  const [y, m, d] = iso.split('-').map(Number)
+  const dt = new Date(Date.UTC(y, m - 1, d + delta))
+  return dt.toISOString().slice(0, 10)
+}
+
+// Ambil kolom pharmacist_id untuk semua asesmen sejak awal bulan (Supabase membatasi 1000 baris per permintaan)
+async function fetchMonthPharmacistIds(monthStart) {
+  const ids = []
+  for (let offset = 0; ; offset += 1000) {
+    const { data, error } = await supabase
+      .from('assessments')
+      .select('pharmacist_id')
+      .gte('tanggal', monthStart)
+      .order('id', { ascending: true })
+      .range(offset, offset + 999)
+    if (error) return null
+    ids.push(...data.map((r) => r.pharmacist_id))
+    if (data.length < 1000) break
+  }
+  return ids
+}
+
 export default function Dashboard() {
+  const { session } = useAuth()
+  const [monthCount, setMonthCount] = useState(null)
+  const [pioMonth, setPioMonth] = useState(null)
+  const [perPharmacist, setPerPharmacist] = useState([])
   const [todayCount, setTodayCount] = useState(null)
   const [todayTrend, setTodayTrend] = useState(null)
   const [reviewList, setReviewList] = useState([])
@@ -17,7 +48,8 @@ export default function Dashboard() {
 
   async function load() {
     setLoading(true)
-    const today = new Date().toISOString().slice(0, 10)
+    const today = todayLocal()
+    const monthStart = today.slice(0, 8) + '01'
     const reviewDays = Number(await getSetting(SETTINGS_KEYS.ANTIBIOTIC_REVIEW_DAYS)) || EVALUATION_THRESHOLD_DAYS
 
     const { count } = await supabase
@@ -26,7 +58,7 @@ export default function Dashboard() {
       .eq('tanggal', today)
 
     // Hari kemarin (basis tanggal sama dengan `today` di atas) untuk indikator tren
-    const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10)
+    const yesterday = shiftDay(today, -1)
     const { count: yesterdayCount, error: yesterdayError } = await supabase
       .from('assessments')
       .select('*', { count: 'exact', head: true })
@@ -44,6 +76,28 @@ export default function Dashboard() {
       })
       .filter((a) => a.status.level !== 'normal')
       .sort((a, b) => b.hariKe - a.hariKe)
+
+    // Ringkasan bulan ini: total, per apoteker, dan PIO
+    const [ids, profilesRes, pioRes] = await Promise.all([
+      fetchMonthPharmacistIds(monthStart),
+      supabase.from('profiles').select('id, full_name').order('full_name'),
+      supabase.from('pio_records').select('id', { count: 'exact', head: true }).gte('tanggal', monthStart),
+    ])
+    if (ids) {
+      const tally = new Map()
+      for (const id of ids) tally.set(id, (tally.get(id) || 0) + 1)
+      const names = new Map((profilesRes.data || []).map((p) => [p.id, p.full_name]))
+      setPerPharmacist(
+        [...tally.entries()]
+          .map(([id, n]) => ({ id, name: names.get(id) || 'Apoteker', count: n }))
+          .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
+      )
+      setMonthCount(ids.length)
+    } else {
+      setMonthCount(null)
+      setPerPharmacist([])
+    }
+    setPioMonth(pioRes.error ? null : pioRes.count ?? 0)
 
     const diff = (count ?? 0) - (yesterdayCount ?? 0)
     setTodayTrend(
@@ -69,12 +123,46 @@ export default function Dashboard() {
           trend={loading ? undefined : todayTrend}
         />
         <StatCard
+          icon={Icons.report}
+          tone="violet"
+          value={loading || monthCount === null ? '—' : monthCount}
+          label={`Asesmen ${MONTHS_ID[Number(todayLocal().slice(5, 7)) - 1]}`}
+        />
+        <StatCard
+          icon={Icons.pill}
+          tone="teal"
+          value={loading || pioMonth === null ? '—' : pioMonth}
+          label="PIO bulan ini"
+        />
+        <StatCard
           icon={Icons.alert}
           tone="rose"
           value={loading ? '—' : reviewList.length}
           label="Antibiotik perlu perhatian"
         />
       </div>
+
+      <section>
+        <h2>Asesmen per apoteker bulan ini</h2>
+        {loading && <p>Memuat…</p>}
+        {!loading && perPharmacist.length === 0 && (
+          <p className="empty-note">Belum ada asesmen yang tercatat bulan ini.</p>
+        )}
+        <div className="pharm-bars">
+          {perPharmacist.map((p) => (
+            <div key={p.id} className={`pharm-bar ${p.id === session?.user?.id ? 'pharm-bar--me' : ''}`}>
+              <span className="pharm-bar-name">
+                {p.name}
+                {p.id === session?.user?.id ? ' (saya)' : ''}
+              </span>
+              <span className="pharm-bar-track">
+                <span className="pharm-bar-fill" style={{ width: `${(p.count / perPharmacist[0].count) * 100}%` }} />
+              </span>
+              <strong className="pharm-bar-count">{p.count}</strong>
+            </div>
+          ))}
+        </div>
+      </section>
 
       <section>
         <h2>Perlu review hari ini</h2>
@@ -98,6 +186,7 @@ export default function Dashboard() {
       <div className="quick-links">
         <Link to="/assessments">+ Tambah asesmen</Link>
         <Link to="/antibiotics">+ Tambah antibiotik</Link>
+        <Link to="/pio">+ Tambah PIO</Link>
       </div>
     </div>
     </>

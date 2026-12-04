@@ -44,6 +44,9 @@ export default function Nav() {
           <NavLink to="/antibiotics" onClick={closeMenu}>
             Monitoring Antibiotik
           </NavLink>
+          <NavLink to="/pio" onClick={closeMenu}>
+            PIO
+          </NavLink>
           {isAdmin && (
             <NavLink to="/admin" onClick={closeMenu}>
               Admin

@@ -74,8 +74,8 @@ apoteker yang disertakan, lalu **Unduh Excel**. Bila rentang tepat satu bulan pe
 Pemetaan kolom (sheet tiap apoteker): `TANGGAL`, `NO` (mulai dari 1 tiap ganti tanggal), `RUANGAN`,
 `NAMA PASIEN, DIAGNOSA, DPJP` (nama pasien + nomor kamar), `TERAPI` (catatan klinis + riwayat alergi + riwayat obat),
 `DRP TERKONFIRMASI`, `FEEDBACK USUL`, `ZONA ASESMEN` (Level 1/2/3 dari data ruangan), dan status
-(`ASSES AWAL` / `ASSES LANJUTAN` / `ASSES PULANG` / `KONFIRMASI RESEP`). Blok PIO (kolom K–R) tetap ada
-tetapi kosong karena modul PIO belum ada di aplikasi. Sheet REKAPITULASI memakai rumus `COUNTIF`
+(`ASSES AWAL` / `ASSES LANJUTAN` / `ASSES PULANG` / `KONFIRMASI RESEP`). Blok PIO (kolom K–R) diisi dari menu PIO
+(kolom checklist = dihitung di rekap). Sheet REKAPITULASI memakai rumus `COUNTIF`
 yang membaca sheet apoteker sampai baris 5000.
 
 ## 2. Jalankan di komputer lokal (opsional, untuk development)
@@ -121,7 +121,17 @@ supabase/functions/admin-users/      -> Edge Function pengelola akun
 src/lib/antibiotic.js     -> logika hitung hari ke- & status review antibiotik
 ```
 
+## Pembaruan Desember 2026
+
+Jalankan [`supabase/update_desember_2026.sql`](./supabase/update_desember_2026.sql) di SQL Editor (sekali, aman diulang).
+
+- **Login nama pendek** — apoteker cukup mengetik `fahri`; aplikasi menambahkan `@logbook.local`. Email lengkap tetap bisa dipakai.
+- **Nonaktifkan ruangan** — di Admin, ruangan yang pernah dipakai tidak bisa dihapus, tetapi bisa dinonaktifkan agar tidak muncul di form.
+- **Dashboard** — asesmen hari ini/bulan ini, PIO bulan ini, dan jumlah asesmen per apoteker.
+- **Filter asesmen** — periode (satu tanggal / rentang / semua tanggal), ruangan, status, apoteker, cari nama pasien; dimuat bertahap 50 data.
+- **Modul PIO** — menu PIO (catat pertanyaan, jawaban, pustaka, waktu jawab, checklist). Terisi otomatis di kolom K–R file Excel dan rekap.
+
 ## Rencana lanjutan (belum dibangun)
 
-- Modul PIO (Pelayanan Informasi Obat) dan MESO (Monitoring Efek Samping Obat), sesuai JUKNIS
+- Modul MESO (Monitoring Efek Samping Obat) sebagai form tersendiri, sesuai JUKNIS
 - Halaman untuk admin mengelola daftar ruangan tanpa harus lewat SQL

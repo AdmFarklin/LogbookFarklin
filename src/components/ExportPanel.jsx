@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '../supabaseClient'
 import { todayLocal } from '../lib/date'
-import { fetchAssessments, exportLogbookXlsx } from '../lib/exportLogbook'
+import { fetchAssessments, fetchPioRecords, exportLogbookXlsx } from '../lib/exportLogbook'
 
 const pad = (n) => String(n).padStart(2, '0')
 const iso = (y, m, d) => `${y}-${pad(m)}-${pad(d)}`
@@ -72,13 +72,19 @@ export default function ExportPanel() {
         to: range.to,
         pharmacistIds: chosen.map((p) => p.id),
       })
+      const pioRecords = await fetchPioRecords(supabase, {
+        from: range.from,
+        to: range.to,
+        pharmacistIds: chosen.map((p) => p.id),
+      })
       const { fileName, entries } = await exportLogbookXlsx({
         profiles: chosen,
         assessments,
+        pioRecords,
         from: range.from,
         to: range.to,
       })
-      setResult({ fileName, total: assessments.length, sheets: entries.length })
+      setResult({ fileName, total: assessments.length, pio: pioRecords.length, sheets: entries.length })
     } catch (err) {
       setError('Gagal membuat file Excel: ' + err.message)
     }
@@ -90,7 +96,7 @@ export default function ExportPanel() {
       <h2>Unduh Logbook (Excel)</h2>
       <p className="section-note">
         Menghasilkan file Excel dengan format logbook bulanan: satu sheet per apoteker, ditambah sheet
-        JUKNIS dan REKAPITULASI. Blok PIO (kolom K–R) disediakan kosong karena data PIO belum dicatat di aplikasi.
+        JUKNIS dan REKAPITULASI. Blok PIO (kolom K–R) terisi dari menu PIO.
       </p>
 
       <form className="export-form" onSubmit={handleExport}>
@@ -146,7 +152,7 @@ export default function ExportPanel() {
       {error && <p className="form-error">{error}</p>}
       {result && (
         <p className="save-confirm">
-          {result.fileName} diunduh — {result.total.toLocaleString('id-ID')} asesmen di {result.sheets} sheet apoteker.
+          {result.fileName} diunduh — {result.total.toLocaleString('id-ID')} asesmen dan {(result.pio ?? 0).toLocaleString('id-ID')} catatan PIO di {result.sheets} sheet apoteker.
         </p>
       )}
     </section>

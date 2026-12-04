@@ -82,7 +82,30 @@ export default function Admin() {
       return
     const { error } = await supabase.from('wards').delete().eq('id', id)
     if (error) {
-      alert('Gagal menghapus: ' + error.message)
+      if (error.code === '23503') {
+        alert(
+          'Ruangan ini sudah dipakai di data asesmen/monitoring sehingga tidak bisa dihapus.\n' +
+            'Gunakan tombol "Nonaktifkan" agar ruangan tidak muncul lagi di form, tanpa menghilangkan data lama.'
+        )
+      } else {
+        alert('Gagal menghapus: ' + error.message)
+      }
+      return
+    }
+    loadWards()
+  }
+
+  async function handleToggleWard(ward) {
+    const nextActive = ward.is_active === false
+    setWardError('')
+    setWardSavingId(ward.id)
+    const { error } = await supabase.from('wards').update({ is_active: nextActive }).eq('id', ward.id)
+    setWardSavingId(null)
+    if (error) {
+      setWardError(
+        'Gagal mengubah status ruangan: ' + error.message +
+          ' (pastikan SQL update_desember_2026.sql sudah dijalankan di Supabase).'
+      )
       return
     }
     loadWards()
@@ -139,7 +162,8 @@ export default function Admin() {
       <section className="admin-section">
         <h2>Ruangan &amp; Level Asesmen</h2>
         <p className="section-note">
-          Level menentukan ketentuan frekuensi asesmen sesuai JUKNIS (1, 2, atau 3).
+          Level menentukan ketentuan frekuensi asesmen sesuai JUKNIS (1, 2, atau 3). Ruangan yang
+          <strong> dinonaktifkan</strong> tidak muncul lagi di form, tetapi data lamanya tetap tersimpan.
         </p>
 
         {wardsLoading && <p>Memuat…</p>}
@@ -185,11 +209,22 @@ export default function Admin() {
                   </>
                 ) : (
                   <>
-                    <span>{w.name}</span>
+                    <span className={w.is_active === false ? 'ward-off' : ''}>
+                      {w.name}
+                      {w.is_active === false && <em className="ward-off-tag"> · nonaktif</em>}
+                    </span>
                     <span>Level {w.level}</span>
                     <span className="row-actions">
                       <button type="button" className="link-btn" onClick={() => startEditWard(w)}>
                         Ubah
+                      </button>
+                      <button
+                        type="button"
+                        className="link-btn"
+                        disabled={wardSavingId === w.id}
+                        onClick={() => handleToggleWard(w)}
+                      >
+                        {w.is_active === false ? 'Aktifkan' : 'Nonaktifkan'}
                       </button>
                       <button
                         type="button"

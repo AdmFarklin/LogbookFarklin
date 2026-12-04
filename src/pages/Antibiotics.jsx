@@ -178,9 +178,11 @@ export default function Antibiotics() {
               Ruangan (opsional)
               <select value={form.ward_id} onChange={(e) => setForm({ ...form, ward_id: e.target.value })}>
                 <option value="">—</option>
-                {wards.map((w) => (
+                {wards
+                  .filter((w) => w.is_active !== false || w.id === Number(form.ward_id))
+                  .map((w) => (
                   <option key={w.id} value={w.id}>
-                    {w.name}
+                    {w.name}{w.is_active === false ? ' (nonaktif)' : ''}
                   </option>
                 ))}
               </select>

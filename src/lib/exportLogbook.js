@@ -104,6 +104,20 @@ export function mapAssessmentRow(a) {
   }
 }
 
+/** Satu catatan PIO aplikasi -> satu baris blok PIO (kolom K–R). */
+export function mapPioRow(p) {
+  return {
+    tanggal: p.tanggal,
+    penanya: p.nama_penanya || '',
+    status: p.status_penanya || '',
+    pertanyaan: p.pertanyaan || '',
+    jawaban: p.jawaban || '',
+    pustaka: p.pustaka || '',
+    waktu: String(p.waktu_jawab || '').toUpperCase(), // sama dengan isi dropdown kolom Q
+    checklist: !!p.checklist,
+  }
+}
+
 /** Menghitung angka yang sama dengan rumus COUNTIF di sheet REKAPITULASI. */
 export function countRekap(rows) {
   const has = (s, w) => String(s || '').includes(w)
@@ -170,6 +184,28 @@ export async function fetchAssessments(supabase, { from, to, pharmacistIds }) {
   return all
 }
 
+/** Mengambil semua catatan PIO pada rentang tanggal (bertahap, 1000 baris per permintaan). */
+export async function fetchPioRecords(supabase, { from, to, pharmacistIds }) {
+  const all = []
+  for (let offset = 0; ; offset += PAGE_SIZE) {
+    let q = supabase
+      .from('pio_records')
+      .select('*')
+      .gte('tanggal', from)
+      .lte('tanggal', to)
+      .order('tanggal', { ascending: true })
+      .order('created_at', { ascending: true })
+      .order('id', { ascending: true })
+      .range(offset, offset + PAGE_SIZE - 1)
+    if (pharmacistIds && pharmacistIds.length > 0) q = q.in('pharmacist_id', pharmacistIds)
+    const { data, error } = await q
+    if (error) throw new Error(error.message)
+    all.push(...data)
+    if (data.length < PAGE_SIZE) break
+  }
+  return all
+}
+
 // ---------------------------------------------------------------------
 // Pembuatan workbook
 // ---------------------------------------------------------------------
@@ -212,7 +248,7 @@ const PIO_HEADERS = [
   'TGL PIO ', 'NAMA PENANYA ', 'STATUS PENANYA', 'PERTANYAAAN', 'JAWABAN ', 'PUSTAKA ', 'WAKTU JAWAB', 'CHECKLIST ',
 ]
 
-function buildPharmacistSheet(wb, sheetName, profile, rows) {
+function buildPharmacistSheet(wb, sheetName, profile, rows, pioRows = []) {
   const ws = wb.addWorksheet(sheetName, { views: [{ state: 'frozen', ySplit: 3 }] })
   for (const [col, width] of Object.entries(COLUMN_WIDTHS)) ws.getColumn(col).width = width
 
@@ -273,8 +309,26 @@ function buildPharmacistSheet(wb, sheetName, profile, rows) {
     })
   })
 
+  // Blok PIO (kolom K–R) mulai baris 4, terpisah dari baris asesmen.
+  pioRows.forEach((row, i) => {
+    const r = 4 + i
+    const values = [
+      parseISODate(row.tanggal), row.penanya, row.status, row.pertanyaan,
+      row.jawaban, row.pustaka, row.waktu, row.checklist,
+    ]
+    values.forEach((v, c) => {
+      const cell = ws.getCell(r, 11 + c)
+      cell.value = v === '' ? null : v
+      cell.font = { name: FONT, size: 10 }
+      cell.border = BORDER
+      const centered = c === 0 || c === 2 || c >= 6 // tanggal, status, waktu jawab, checklist
+      cell.alignment = { horizontal: centered ? 'center' : 'left', vertical: 'top', wrapText: true }
+      if (c === 0) cell.numFmt = 'dd/mm/yyyy'
+    })
+  })
+
   // Dropdown seperti file contoh, diperluas 30 baris di bawah data supaya bisa dilanjutkan manual.
-  const lastDvRow = 4 + Math.max(rows.length, 1) + 30
+  const lastDvRow = 4 + Math.max(rows.length, pioRows.length, 1) + 30
   const lists = {
     8: '"LEVEL 1,LEVEL 2,LEVEL 3 (INTENSIVE CARE)"',
     9: '"ASSES AWAL,ASSES LANJUTAN,ASSES PULANG,KONFIRMASI RESEP"',
@@ -321,7 +375,7 @@ function buildRekapSheet(wb, entries, periodLabel) {
     level: sum('l1') + sum('l2') + sum('l3'),
     awal: sum('awal'),
     ulang: sum('ulang'),
-    pio: 0,
+    pio: sum('pio'),
   }
 
   // Kartu ringkasan (baris 5–6)
@@ -388,7 +442,7 @@ function buildRekapSheet(wb, entries, periodLabel) {
       ['J', { formula: `COUNTIF(${rng('I')}, "*PULANG*")`, result: c.pulang }, {}],
       ['K', { formula: `COUNTIF(${rng('I')}, "*KONFIRMASI*")`, result: c.konfirmasi }, {}],
       ['L', { formula: `SUM(H${r}:K${r})`, result: c.awal + c.ulang + c.pulang + c.konfirmasi }, { bold: true, fill: 'E5F4F0' }],
-      ['M', { formula: `COUNTIF(${rng('R')}, TRUE)`, result: 0 }, { bold: true, fill: 'E8F7F4' }],
+      ['M', { formula: `COUNTIF(${rng('R')}, TRUE)`, result: c.pio }, { bold: true, fill: 'E8F7F4' }],
     ]
     for (const [col, value, opts] of cells) {
       const cell = ws.getCell(`${col}${r}`)
@@ -406,7 +460,7 @@ function buildRekapSheet(wb, entries, periodLabel) {
   const totalCols = {
     D: sum('l1'), E: sum('l2'), F: sum('l3'), G: totals.level,
     H: totals.awal, I: totals.ulang, J: sum('pulang'), K: sum('konfirmasi'),
-    L: totals.awal + totals.ulang + sum('pulang') + sum('konfirmasi'), M: 0,
+    L: totals.awal + totals.ulang + sum('pulang') + sum('konfirmasi'), M: totals.pio,
   }
   for (const [col, result] of Object.entries(totalCols)) {
     const cell = ws.getCell(`${col}${totalRow}`)
@@ -421,9 +475,9 @@ function buildRekapSheet(wb, entries, periodLabel) {
  * hanya dimuat saat tombol unduh ditekan (lihat exportLogbookXlsx).
  *
  * @param {object} ExcelJS
- * @param {{ profiles: {id:string, full_name:string}[], assessments: object[], from: string, to: string }} input
+ * @param {{ profiles: {id:string, full_name:string}[], assessments: object[], pioRecords?: object[], from: string, to: string }} input
  */
-export function buildWorkbook(ExcelJS, { profiles, assessments, from, to }) {
+export function buildWorkbook(ExcelJS, { profiles, assessments, pioRecords = [], from, to }) {
   const wb = new ExcelJS.Workbook()
   wb.creator = 'Logbook Apoteker Farmasi Klinis'
   wb.created = new Date()
@@ -436,14 +490,25 @@ export function buildWorkbook(ExcelJS, { profiles, assessments, from, to }) {
     if (byPharmacist.has(a.pharmacist_id)) byPharmacist.get(a.pharmacist_id).push(mapAssessmentRow(a))
   }
 
+  const pioByPharmacist = new Map(profiles.map((p) => [p.id, []]))
+  for (const r of pioRecords) {
+    if (pioByPharmacist.has(r.pharmacist_id)) pioByPharmacist.get(r.pharmacist_id).push(mapPioRow(r))
+  }
+
   buildJuknisSheet(wb)
 
   const entries = []
   for (const p of profiles) {
     const rows = byPharmacist.get(p.id)
     const sheetName = sheetNames.get(p.id)
-    buildPharmacistSheet(wb, sheetName, p, rows)
-    entries.push({ sheetName, counts: countRekap(rows), total: rows.length })
+    const pioRows = pioByPharmacist.get(p.id)
+    buildPharmacistSheet(wb, sheetName, p, rows, pioRows)
+    entries.push({
+      sheetName,
+      counts: { ...countRekap(rows), pio: pioRows.filter((r) => r.checklist).length },
+      total: rows.length,
+      pioTotal: pioRows.length,
+    })
   }
   buildRekapSheet(wb, entries, period.label)
 

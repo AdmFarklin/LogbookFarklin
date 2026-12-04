@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Navigate } from 'react-router-dom'
 import { supabase } from '../supabaseClient'
 import { useAuth } from '../context/AuthContext'
+import { toLoginEmail } from '../lib/username'
 
 export default function Login() {
   const { session } = useAuth()
@@ -16,9 +17,9 @@ export default function Login() {
     e.preventDefault()
     setError('')
     setLoading(true)
-    const { error } = await supabase.auth.signInWithPassword({ email, password })
+    const { error } = await supabase.auth.signInWithPassword({ email: toLoginEmail(email), password })
     setLoading(false)
-    if (error) setError('Email atau kata sandi salah.')
+    if (error) setError('Nama pengguna atau kata sandi salah.')
   }
 
   return (
@@ -28,12 +29,14 @@ export default function Login() {
         <h1>Logbook Apoteker</h1>
         <form onSubmit={handleSubmit}>
           <label>
-            Email
+            Nama pengguna
             <input
-              type="email"
+              type="text"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               autoComplete="username"
+              autoCapitalize="none"
+              placeholder="mis. fahri"
               required
             />
           </label>
