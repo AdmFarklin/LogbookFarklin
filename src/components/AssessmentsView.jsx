@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { supabase } from '../supabaseClient'
 import { useAuth } from '../context/AuthContext'
 import { todayLocal } from '../lib/date'
 import PageHero, { StatCard, Icons } from './PageHero'
 import WardCombobox from './WardCombobox'
+import { addDays, defaultIntervalForLevel, parseInterval, MAX_INTERVAL_DAYS } from '../lib/reassessment'
 
 const STATUS_OPTIONS = ['Asesmen Baru', 'Asesmen Ulang', 'Pulang', 'Konfirmasi']
 const PAGE_SIZE = 50
@@ -40,6 +42,9 @@ function emptyForm(tanggal, wardId = '') {
 // tanggal kosong = ikut tanggal asesmen.
 const emptyAbxItem = { nama: '', tanggal: '', catatan: '' }
 const emptyAbx = { aktif: false, items: [emptyAbxItem] }
+
+// Jadwal asesmen ulang. interval kosong = otomatis mengikuti level ruangan (L1/L2 = 3 hari, L3 = 1 hari).
+const emptySched = { aktif: true, interval: '' }
 
 function EmptyIllustration() {
   return (
@@ -108,6 +113,10 @@ export default function AssessmentsView({ mode = 'mine' }) {
   const [updatedAt, setUpdatedAt] = useState(null)
   const [toast, setToast] = useState(null)
   const [abx, setAbx] = useState(emptyAbx)
+  const [sched, setSched] = useState(emptySched)
+  const [reassessSchedule, setReassessSchedule] = useState(null) // jadwal yang sedang ditindaklanjuti
+  const location = useLocation()
+  const navigate = useNavigate()
 
   useEffect(() => {
     supabase
@@ -158,6 +167,51 @@ export default function AssessmentsView({ mode = 'mine' }) {
     const t = setTimeout(() => setToast(null), 2000)
     return () => clearTimeout(t)
   }, [toast])
+
+  // Interval yang berlaku di form: isian manual, atau default menurut level ruangan terpilih
+  const selectedWard = wards.find((w) => String(w.id) === String(form.ward_id))
+  const autoInterval = defaultIntervalForLevel(selectedWard?.level)
+  const effectiveInterval = sched.interval !== '' ? sched.interval : String(autoInterval)
+
+  // Dibuka dari panel jadwal di Dashboard: langsung siapkan form asesmen ulang
+  useEffect(() => {
+    const target = location.state?.reassess
+    if (!target || !isMineMode) return
+    navigate(location.pathname, { replace: true, state: null })
+    startReassess(target)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location.state, isMineMode])
+
+  async function startReassess(schedule) {
+    setEditingId(null)
+    setReassessSchedule(schedule)
+    const base = emptyForm(todayStr, String(schedule.ward_id))
+    base.nama_pasien = schedule.nama_pasien
+    base.nomor_kamar = schedule.nomor_kamar || ''
+    base.status = 'Asesmen Ulang'
+    setForm(base)
+    setAbx(emptyAbx)
+    setSched({ aktif: true, interval: String(schedule.interval_hari) })
+    setError('')
+    setShowForm(true)
+    // Salin data klinis dari asesmen terakhir pasien ini agar tinggal diperbarui
+    const { data } = await supabase
+      .from('assessments')
+      .select('catatan_klinis, riwayat_alergi, riwayat_obat')
+      .eq('ward_id', schedule.ward_id)
+      .ilike('nama_pasien', schedule.nama_pasien.replace(/[\\%_]/g, '\\$&'))
+      .order('tanggal', { ascending: false })
+      .order('created_at', { ascending: false })
+      .limit(1)
+    if (data && data[0]) {
+      setForm((f) => ({
+        ...f,
+        catatan_klinis: f.catatan_klinis || data[0].catatan_klinis || '',
+        riwayat_alergi: f.riwayat_alergi || data[0].riwayat_alergi || '',
+        riwayat_obat: f.riwayat_obat || data[0].riwayat_obat || '',
+      }))
+    }
+  }
 
   function showToast(message) {
     setToast({ id: Date.now(), message })
@@ -270,6 +324,8 @@ export default function AssessmentsView({ mode = 'mine' }) {
     const lastWard = wards.find((w) => String(w.id) === lastWardId && w.is_active !== false)
     setForm(emptyForm(period === 'date' ? filterDate : todayStr, lastWard ? String(lastWard.id) : ''))
     setAbx(emptyAbx)
+    setSched(emptySched)
+    setReassessSchedule(null)
     setError('')
     setShowForm(true)
   }
@@ -291,6 +347,7 @@ export default function AssessmentsView({ mode = 'mine' }) {
       meso_dilaporkan: !!row.meso_dilaporkan,
     })
     setAbx(emptyAbx)
+    setReassessSchedule(null)
     setError('')
     setShowForm(true)
   }
@@ -351,6 +408,36 @@ export default function AssessmentsView({ mode = 'mine' }) {
     return summary
   }
 
+  // Buat jadwal baru (asesmen pertama) atau majukan jadwal yang ada (asesmen ulang).
+  // Mengembalikan teks ringkas untuk toast, atau melempar Error bila gagal.
+  async function saveSchedule(assessmentId) {
+    const interval = parseInterval(effectiveInterval)
+    const stopped = form.status === 'Pulang' || !sched.aktif
+
+    if (reassessSchedule) {
+      const patch = stopped
+        ? { is_active: false, last_done: form.tanggal }
+        : { last_done: form.tanggal, interval_hari: interval, next_due: addDays(form.tanggal, interval) }
+      const { error: err } = await supabase.from('reassessment_schedules').update(patch).eq('id', reassessSchedule.id)
+      if (err) throw new Error(err.message)
+      return stopped ? 'jadwal asesmen ulang dihentikan' : `asesmen ulang berikutnya ${addDays(form.tanggal, interval).split('-').reverse().join('/')}`
+    }
+
+    if (stopped) return null
+    const next = addDays(form.tanggal, interval)
+    const { error: err } = await supabase.from('reassessment_schedules').insert({
+      assessment_id: assessmentId,
+      pharmacist_id: session.user.id,
+      ward_id: Number(form.ward_id),
+      nama_pasien: form.nama_pasien.trim(),
+      nomor_kamar: form.nomor_kamar.trim() || null,
+      interval_hari: interval,
+      next_due: next,
+    })
+    if (err) throw new Error(err.message)
+    return `asesmen ulang ${next.split('-').reverse().join('/')}`
+  }
+
   async function handleSubmit(e) {
     e.preventDefault()
     if (!editingId && abx.aktif) {
@@ -363,6 +450,11 @@ export default function AssessmentsView({ mode = 'mine' }) {
         setError('Ada nama antibiotik yang sama lebih dari sekali.')
         return
       }
+    }
+    const needsSchedule = !editingId && sched.aktif && form.status !== 'Pulang'
+    if (needsSchedule && !parseInterval(effectiveInterval)) {
+      setError(`Interval asesmen ulang harus bilangan bulat 1–${MAX_INTERVAL_DAYS} hari.`)
+      return
     }
     setSaving(true)
     setError('')
@@ -377,10 +469,20 @@ export default function AssessmentsView({ mode = 'mine' }) {
 
     const result = editingId
       ? await supabase.from('assessments').update(payload).eq('id', editingId)
-      : await supabase.from('assessments').insert({ ...payload, pharmacist_id: session.user.id })
+      : await supabase.from('assessments').insert({ ...payload, pharmacist_id: session.user.id }).select('id').single()
 
     let abxSummary = null
     if (!result.error && !editingId && abx.aktif) abxSummary = await saveAntibiotics()
+
+    let schedNote = null
+    let schedFailed = ''
+    if (!result.error && !editingId) {
+      try {
+        schedNote = await saveSchedule(result.data?.id ?? null)
+      } catch (err) {
+        schedFailed = err.message
+      }
+    }
 
     setSaving(false)
     if (!result.error && !editingId) setLastWardId(String(payload.ward_id))
@@ -389,7 +491,11 @@ export default function AssessmentsView({ mode = 'mine' }) {
       return
     }
     setShowForm(false)
+    setReassessSchedule(null)
     loadRows()
+    if (schedFailed) {
+      alert('Asesmen tersimpan, tetapi jadwal asesmen ulang gagal disimpan:\n' + schedFailed)
+    }
     if (abxSummary && abxSummary.failed.length > 0) {
       alert(
         'Asesmen tersimpan, tetapi sebagian antibiotik gagal dicatat:\n' +
@@ -403,9 +509,10 @@ export default function AssessmentsView({ mode = 'mine' }) {
       const parts = ['Asesmen disimpan']
       if (abxSummary.ok > 0) parts.push(`${abxSummary.ok} antibiotik dipantau`)
       if (abxSummary.exists > 0) parts.push(`${abxSummary.exists} sudah dipantau`)
+      if (schedNote) parts.push(schedNote)
       showToast(parts.join(' · '))
     } else {
-      showToast(editingId ? 'Asesmen diperbarui' : 'Asesmen disimpan')
+      showToast(editingId ? 'Asesmen diperbarui' : schedNote ? `Asesmen disimpan · ${schedNote}` : 'Asesmen disimpan')
     }
   }
 
@@ -722,6 +829,46 @@ export default function AssessmentsView({ mode = 'mine' }) {
                   </p>
                 </div>
               )}
+            </>
+          )}
+
+          {!editingId && (
+            <>
+              <div className="form-section-title" role="heading" aria-level={3}>
+                Jadwal Asesmen Ulang
+              </div>
+              {reassessSchedule && (
+                <p className="abx-hint">Asesmen ulang terjadwal untuk {reassessSchedule.nama_pasien}. Setelah disimpan, jadwal berikutnya dihitung dari tanggal asesmen ini.</p>
+              )}
+              <label className="check-row">
+                <input type="checkbox" checked={sched.aktif} onChange={(e) => setSched({ ...sched, aktif: e.target.checked })} />
+                {reassessSchedule ? 'Lanjutkan jadwal asesmen ulang' : 'Jadwalkan asesmen ulang untuk pasien ini'}
+              </label>
+              {sched.aktif && form.status !== 'Pulang' && (
+                <div className="sched-box">
+                  <label className="sched-interval">
+                    Asesmen ulang tiap
+                    <input
+                      type="number"
+                      min={1}
+                      max={MAX_INTERVAL_DAYS}
+                      value={effectiveInterval}
+                      onChange={(e) => setSched({ ...sched, interval: e.target.value })}
+                    />
+                    hari
+                  </label>
+                  <p className="abx-hint">
+                    {selectedWard
+                      ? `Default level ${selectedWard.level}: tiap ${autoInterval} hari. `
+                      : 'Pilih ruangan untuk default interval (level 1 dan 2: 3 hari, level 3: tiap hari). '}
+                    {parseInterval(effectiveInterval) && form.tanggal
+                      ? `Asesmen ulang berikutnya: ${addDays(form.tanggal, parseInterval(effectiveInterval)).split('-').reverse().join('/')}. `
+                      : ''}
+                    Interval bisa diubah kapan saja dari panel jadwal di Dashboard.
+                  </p>
+                </div>
+              )}
+              {form.status === 'Pulang' && <p className="abx-hint">Status Pulang: jadwal asesmen ulang tidak dibuat / dihentikan.</p>}
             </>
           )}
 

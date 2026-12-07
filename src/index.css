@@ -3446,3 +3446,17 @@ body,
   font-size: 0.88rem;
   color: var(--muted);
 }
+
+/* ---------- Jadwal asesmen ulang ---------- */
+.sched-count { font-weight: 500; font-size: 0.85rem; }
+.sched-filters { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.9rem; }
+.sched-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; }
+.sched-interval { display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.9rem; }
+.sched-interval input { width: 4.5rem; }
+.sched-row--late { border-left-color: var(--accent-lanjut); background: var(--accent-lanjut-soft); }
+.sched-row--today { border-left-color: var(--accent-review); background: var(--accent-review-soft); }
+.sched-row--upcoming { border-left-color: var(--border); }
+.sched-badge--late { background: var(--accent-lanjut-soft); border-color: var(--accent-lanjut); color: var(--accent-lanjut); }
+.sched-badge--today { background: var(--accent-review-soft); border-color: var(--accent-review); color: var(--accent-review); }
+.sched-box { display: flex; flex-direction: column; gap: 0.7rem; padding: 0.8rem 0.9rem; border: 1px dashed var(--border); border-radius: 12px; background: #f4f9f8; }
+.sched-box .sched-interval input { width: 5rem; }

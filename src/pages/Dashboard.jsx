@@ -6,6 +6,7 @@ import { getSetting, SETTINGS_KEYS } from '../lib/settings'
 import { todayLocal } from '../lib/date'
 import { useAuth } from '../context/AuthContext'
 import PageHero, { StatCard, Icons } from '../components/PageHero'
+import ReassessmentPanel from '../components/ReassessmentPanel'
 
 const MONTHS_ID = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember']
 
@@ -178,6 +179,8 @@ export default function Dashboard() {
         </div>
         )}
       </section>
+
+      <ReassessmentPanel />
 
       <section className="panel">
         <h2>Perlu review hari ini</h2>
