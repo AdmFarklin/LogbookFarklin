@@ -44,7 +44,8 @@ const emptyAbxItem = { nama: '', tanggal: '', catatan: '' }
 const emptyAbx = { aktif: false, items: [emptyAbxItem] }
 
 // Jadwal asesmen ulang. interval kosong = otomatis mengikuti level ruangan (L1/L2 = 3 hari, L3 = 1 hari).
-const emptySched = { aktif: true, interval: '' }
+// nextDue kosong = otomatis (tanggal asesmen + interval); bisa diketik manual.
+const emptySched = { aktif: true, interval: '', nextDue: '' }
 
 function EmptyIllustration() {
   return (
@@ -114,7 +115,9 @@ export default function AssessmentsView({ mode = 'mine' }) {
   const [toast, setToast] = useState(null)
   const [abx, setAbx] = useState(emptyAbx)
   const [sched, setSched] = useState(emptySched)
-  const [reassessSchedule, setReassessSchedule] = useState(null) // jadwal yang sedang ditindaklanjuti
+  const [reassessSchedule, setReassessSchedule] = useState(null) // jadwal yang sedang ditindaklanjuti (dari panel)
+  const [editingSchedule, setEditingSchedule] = useState(null) // jadwal aktif milik pasien yang asesmennya sedang diubah
+  const scheduleReqRef = useRef(0)
   const location = useLocation()
   const navigate = useNavigate()
 
@@ -172,13 +175,19 @@ export default function AssessmentsView({ mode = 'mine' }) {
   const selectedWard = wards.find((w) => String(w.id) === String(form.ward_id))
   const autoInterval = defaultIntervalForLevel(selectedWard?.level)
   const effectiveInterval = sched.interval !== '' ? sched.interval : String(autoInterval)
+  const parsedInterval = parseInterval(effectiveInterval)
+  // Tanggal asesmen ulang berikutnya: isian ketikan manual, atau tanggal asesmen + interval
+  const effectiveNext = sched.nextDue || (parsedInterval && form.tanggal ? addDays(form.tanggal, parsedInterval) : '')
+  const fmtShort = (iso) => iso.split('-').reverse().join('/')
 
-  // Dibuka dari panel jadwal di Dashboard: langsung siapkan form asesmen ulang
+  // Dibuka dari Dashboard: siapkan form asesmen ulang (satu pasien) atau tampilkan hasil penambahan massal
   useEffect(() => {
     const target = location.state?.reassess
-    if (!target || !isMineMode) return
+    const notice = location.state?.notice
+    if (!isMineMode || (!target && !notice)) return
     navigate(location.pathname, { replace: true, state: null })
-    startReassess(target)
+    if (notice) showToast(notice)
+    if (target) startReassess(target)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [location.state, isMineMode])
 
@@ -191,7 +200,8 @@ export default function AssessmentsView({ mode = 'mine' }) {
     base.status = 'Asesmen Ulang'
     setForm(base)
     setAbx(emptyAbx)
-    setSched({ aktif: true, interval: String(schedule.interval_hari) })
+    setEditingSchedule(null)
+    setSched({ aktif: true, interval: String(schedule.interval_hari), nextDue: '' })
     setError('')
     setShowForm(true)
     // Salin data klinis dari asesmen terakhir pasien ini agar tinggal diperbarui
@@ -326,6 +336,7 @@ export default function AssessmentsView({ mode = 'mine' }) {
     setAbx(emptyAbx)
     setSched(emptySched)
     setReassessSchedule(null)
+    setEditingSchedule(null)
     setError('')
     setShowForm(true)
   }
@@ -348,8 +359,25 @@ export default function AssessmentsView({ mode = 'mine' }) {
     })
     setAbx(emptyAbx)
     setReassessSchedule(null)
+    setEditingSchedule(null)
+    setSched({ aktif: false, interval: '', nextDue: '' })
     setError('')
     setShowForm(true)
+    // Muat jadwal asesmen ulang aktif milik pasien ini (bila ada) agar bisa dilihat/diubah
+    const reqId = ++scheduleReqRef.current
+    supabase
+      .from('reassessment_schedules')
+      .select('*')
+      .eq('is_active', true)
+      .eq('ward_id', row.ward_id)
+      .ilike('nama_pasien', row.nama_pasien.replace(/[\\%_]/g, '\\$&'))
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .then(({ data }) => {
+        if (reqId !== scheduleReqRef.current || !data || !data[0]) return
+        setEditingSchedule(data[0])
+        setSched({ aktif: true, interval: String(data[0].interval_hari), nextDue: data[0].next_due })
+      })
   }
 
   function updateAbxItem(index, patch) {
@@ -408,34 +436,37 @@ export default function AssessmentsView({ mode = 'mine' }) {
     return summary
   }
 
-  // Buat jadwal baru (asesmen pertama) atau majukan jadwal yang ada (asesmen ulang).
+  // Simpan jadwal asesmen ulang: buat baru, majukan (asesmen ulang dari panel), atau ubah (saat mengubah asesmen).
   // Mengembalikan teks ringkas untuk toast, atau melempar Error bila gagal.
   async function saveSchedule(assessmentId) {
-    const interval = parseInterval(effectiveInterval)
     const stopped = form.status === 'Pulang' || !sched.aktif
+    const existing = reassessSchedule || editingSchedule
 
-    if (reassessSchedule) {
-      const patch = stopped
-        ? { is_active: false, last_done: form.tanggal }
-        : { last_done: form.tanggal, interval_hari: interval, next_due: addDays(form.tanggal, interval) }
-      const { error: err } = await supabase.from('reassessment_schedules').update(patch).eq('id', reassessSchedule.id)
+    if (existing) {
+      const patch = stopped ? { is_active: false } : { interval_hari: parsedInterval, next_due: effectiveNext }
+      if (reassessSchedule) patch.last_done = form.tanggal
+      if (editingSchedule && !stopped) {
+        patch.ward_id = Number(form.ward_id)
+        patch.nama_pasien = form.nama_pasien.trim()
+        patch.nomor_kamar = form.nomor_kamar.trim() || null
+      }
+      const { error: err } = await supabase.from('reassessment_schedules').update(patch).eq('id', existing.id)
       if (err) throw new Error(err.message)
-      return stopped ? 'jadwal asesmen ulang dihentikan' : `asesmen ulang berikutnya ${addDays(form.tanggal, interval).split('-').reverse().join('/')}`
+      return stopped ? 'jadwal asesmen ulang dihentikan' : `asesmen ulang berikutnya ${fmtShort(effectiveNext)}`
     }
 
     if (stopped) return null
-    const next = addDays(form.tanggal, interval)
     const { error: err } = await supabase.from('reassessment_schedules').insert({
       assessment_id: assessmentId,
       pharmacist_id: session.user.id,
       ward_id: Number(form.ward_id),
       nama_pasien: form.nama_pasien.trim(),
       nomor_kamar: form.nomor_kamar.trim() || null,
-      interval_hari: interval,
-      next_due: next,
+      interval_hari: parsedInterval,
+      next_due: effectiveNext,
     })
     if (err) throw new Error(err.message)
-    return `asesmen ulang ${next.split('-').reverse().join('/')}`
+    return `asesmen ulang ${fmtShort(effectiveNext)}`
   }
 
   async function handleSubmit(e) {
@@ -451,10 +482,15 @@ export default function AssessmentsView({ mode = 'mine' }) {
         return
       }
     }
-    const needsSchedule = !editingId && sched.aktif && form.status !== 'Pulang'
-    if (needsSchedule && !parseInterval(effectiveInterval)) {
-      setError(`Interval asesmen ulang harus bilangan bulat 1–${MAX_INTERVAL_DAYS} hari.`)
-      return
+    if (sched.aktif && form.status !== 'Pulang') {
+      if (!parsedInterval) {
+        setError(`Interval asesmen ulang harus bilangan bulat 1–${MAX_INTERVAL_DAYS} hari.`)
+        return
+      }
+      if (!effectiveNext || effectiveNext < form.tanggal) {
+        setError('Tanggal asesmen ulang berikutnya tidak boleh sebelum tanggal asesmen.')
+        return
+      }
     }
     setSaving(true)
     setError('')
@@ -476,9 +512,9 @@ export default function AssessmentsView({ mode = 'mine' }) {
 
     let schedNote = null
     let schedFailed = ''
-    if (!result.error && !editingId) {
+    if (!result.error) {
       try {
-        schedNote = await saveSchedule(result.data?.id ?? null)
+        schedNote = await saveSchedule(editingId || result.data?.id || null)
       } catch (err) {
         schedFailed = err.message
       }
@@ -492,6 +528,7 @@ export default function AssessmentsView({ mode = 'mine' }) {
     }
     setShowForm(false)
     setReassessSchedule(null)
+    setEditingSchedule(null)
     loadRows()
     if (schedFailed) {
       alert('Asesmen tersimpan, tetapi jadwal asesmen ulang gagal disimpan:\n' + schedFailed)
@@ -512,7 +549,8 @@ export default function AssessmentsView({ mode = 'mine' }) {
       if (schedNote) parts.push(schedNote)
       showToast(parts.join(' · '))
     } else {
-      showToast(editingId ? 'Asesmen diperbarui' : schedNote ? `Asesmen disimpan · ${schedNote}` : 'Asesmen disimpan')
+      const base = editingId ? 'Asesmen diperbarui' : 'Asesmen disimpan'
+      showToast(schedNote ? `${base} · ${schedNote}` : base)
     }
   }
 
@@ -832,45 +870,51 @@ export default function AssessmentsView({ mode = 'mine' }) {
             </>
           )}
 
-          {!editingId && (
-            <>
-              <div className="form-section-title" role="heading" aria-level={3}>
-                Jadwal Asesmen Ulang
-              </div>
-              {reassessSchedule && (
-                <p className="abx-hint">Asesmen ulang terjadwal untuk {reassessSchedule.nama_pasien}. Setelah disimpan, jadwal berikutnya dihitung dari tanggal asesmen ini.</p>
-              )}
-              <label className="check-row">
-                <input type="checkbox" checked={sched.aktif} onChange={(e) => setSched({ ...sched, aktif: e.target.checked })} />
-                {reassessSchedule ? 'Lanjutkan jadwal asesmen ulang' : 'Jadwalkan asesmen ulang untuk pasien ini'}
-              </label>
-              {sched.aktif && form.status !== 'Pulang' && (
-                <div className="sched-box">
-                  <label className="sched-interval">
-                    Asesmen ulang tiap
-                    <input
-                      type="number"
-                      min={1}
-                      max={MAX_INTERVAL_DAYS}
-                      value={effectiveInterval}
-                      onChange={(e) => setSched({ ...sched, interval: e.target.value })}
-                    />
-                    hari
-                  </label>
-                  <p className="abx-hint">
-                    {selectedWard
-                      ? `Default level ${selectedWard.level}: tiap ${autoInterval} hari. `
-                      : 'Pilih ruangan untuk default interval (level 1 dan 2: 3 hari, level 3: tiap hari). '}
-                    {parseInterval(effectiveInterval) && form.tanggal
-                      ? `Asesmen ulang berikutnya: ${addDays(form.tanggal, parseInterval(effectiveInterval)).split('-').reverse().join('/')}. `
-                      : ''}
-                    Interval bisa diubah kapan saja dari panel jadwal di Dashboard.
-                  </p>
-                </div>
-              )}
-              {form.status === 'Pulang' && <p className="abx-hint">Status Pulang: jadwal asesmen ulang tidak dibuat / dihentikan.</p>}
-            </>
+          <div className="form-section-title" role="heading" aria-level={3}>
+            Jadwal Asesmen Ulang
+          </div>
+          {reassessSchedule && (
+            <p className="abx-hint">Asesmen ulang terjadwal untuk {reassessSchedule.nama_pasien}. Setelah disimpan, jadwal berikutnya dihitung dari tanggal asesmen ini.</p>
           )}
+          {editingId && !editingSchedule && (
+            <p className="abx-hint">Pasien ini belum punya jadwal asesmen ulang aktif. Centang di bawah untuk membuatnya.</p>
+          )}
+          <label className="check-row">
+            <input type="checkbox" checked={sched.aktif} onChange={(e) => setSched({ ...sched, aktif: e.target.checked })} />
+            {reassessSchedule || editingSchedule ? 'Jadwal asesmen ulang aktif' : 'Jadwalkan asesmen ulang untuk pasien ini'}
+          </label>
+          {sched.aktif && form.status !== 'Pulang' && (
+            <div className="sched-box">
+              <div className="form-grid">
+                <label>
+                  Asesmen ulang tiap (hari)
+                  <input
+                    type="number"
+                    min={1}
+                    max={MAX_INTERVAL_DAYS}
+                    value={effectiveInterval}
+                    onChange={(e) => setSched({ ...sched, interval: e.target.value, nextDue: '' })}
+                  />
+                </label>
+                <label>
+                  Jadwal asesmen ulang berikutnya
+                  <input
+                    type="date"
+                    value={effectiveNext}
+                    min={form.tanggal}
+                    onChange={(e) => setSched({ ...sched, nextDue: e.target.value })}
+                  />
+                </label>
+              </div>
+              <p className="abx-hint">
+                {selectedWard
+                  ? `Default level ${selectedWard.level}: tiap ${autoInterval} hari. `
+                  : 'Pilih ruangan untuk default interval (level 1 dan 2: 3 hari, level 3: tiap hari). '}
+                Interval atau tanggal bisa diketik sendiri; mengubah interval menghitung ulang tanggal.
+              </p>
+            </div>
+          )}
+          {form.status === 'Pulang' && <p className="abx-hint">Status Pulang: jadwal asesmen ulang tidak dibuat / dihentikan.</p>}
 
           <div className="form-section-title" role="heading" aria-level={3}>
             Tindak Lanjut

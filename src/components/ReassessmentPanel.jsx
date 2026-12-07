@@ -4,6 +4,7 @@ import { supabase } from '../supabaseClient'
 import { useAuth } from '../context/AuthContext'
 import { todayLocal } from '../lib/date'
 import { addDays, dueStatus, fmtDateId, parseInterval, MAX_INTERVAL_DAYS } from '../lib/reassessment'
+import ReassessmentDistribution from './ReassessmentDistribution'
 
 const DUE_FILTERS = [
   { value: '', label: 'Semua jadwal' },
@@ -27,11 +28,17 @@ export default function ReassessmentPanel() {
   const [filterPharmacist, setFilterPharmacist] = useState('')
   const [filterWard, setFilterWard] = useState('')
   const [filterDue, setFilterDue] = useState('')
+  const [filterShare, setFilterShare] = useState('') // '' | 'mine' | 'unassigned'
+  const [assignments, setAssignments] = useState(() => new Map()) // jadwal -> apoteker yang kebagian hari ini
+  const [showDist, setShowDist] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [editingId, setEditingId] = useState(null)
   const [editValue, setEditValue] = useState('')
   const [busyId, setBusyId] = useState(null)
+  const [selected, setSelected] = useState(() => new Set())
+  const [bulkBusy, setBulkBusy] = useState(false)
+  const myId = session?.user?.id
 
   useEffect(() => {
     load()
@@ -54,6 +61,9 @@ export default function ReassessmentPanel() {
       setError('')
       setRows(data || [])
     }
+    // Pembagian hari ini (kosong bila migrasi pembagian belum dijalankan)
+    const { data: asg } = await supabase.from('reassessment_assignments').select('schedule_id, pharmacist_id').eq('tanggal', todayLocal())
+    setAssignments(new Map((asg || []).map((a) => [a.schedule_id, a.pharmacist_id])))
     setLoading(false)
   }
 
@@ -62,16 +72,111 @@ export default function ReassessmentPanel() {
       rows.filter((r) => {
         if (filterPharmacist && r.pharmacist_id !== filterPharmacist) return false
         if (filterWard && r.ward_id !== Number(filterWard)) return false
+        if (filterShare === 'mine' && assignments.get(r.id) !== myId) return false
+        if (filterShare === 'unassigned' && assignments.has(r.id)) return false
         const st = dueStatus(r.next_due, today).level
         if (filterDue === 'due' && st === 'upcoming') return false
         if (filterDue === 'upcoming' && st !== 'upcoming') return false
         return true
       }),
-    [rows, filterPharmacist, filterWard, filterDue, today]
+    [rows, filterPharmacist, filterWard, filterDue, filterShare, assignments, myId, today]
   )
 
   const dueCount = useMemo(() => rows.filter((r) => dueStatus(r.next_due, today).level !== 'upcoming').length, [rows, today])
-  const hasFilter = filterPharmacist || filterWard || filterDue
+  const hasFilter = filterPharmacist || filterWard || filterDue || filterShare
+
+  // Hanya jadwal milik sendiri yang bisa dipilih (asesmen tercatat atas nama apoteker yang login)
+  // Yang bisa dipilih: bagian saya hari ini; bila jadwal belum dibagi, jadwal milik saya
+  const canPick = (r) => (assignments.has(r.id) ? assignments.get(r.id) === myId : r.pharmacist_id === myId)
+  const nameOf = (id) => pharmacists.find((p) => p.id === id)?.full_name || 'Apoteker'
+  const selectable = visible.filter(canPick)
+  const selectedCount = rows.filter((r) => selected.has(r.id) && canPick(r)).length
+  const dueSelectable = selectable.filter((r) => dueStatus(r.next_due, today).level !== 'upcoming')
+
+  function toggleSelected(id) {
+    setSelected((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
+
+  // Masukkan semua jadwal terpilih ke asesmen hari ini (status Asesmen Ulang, data klinis disalin dari asesmen terakhir),
+  // lalu majukan jadwalnya. Pasien yang sudah punya asesmen hari ini tidak dibuat dobel.
+  async function addSelectedToToday() {
+    const targets = rows.filter((r) => selected.has(r.id) && canPick(r))
+    if (targets.length === 0) return
+    if (!confirm(`Masukkan ${targets.length} pasien ke asesmen hari ini (${fmtDateId(today)})?`)) return
+    setBulkBusy(true)
+    const esc = (t) => t.replace(/[\\%_]/g, '\\$&')
+    const summary = { added: 0, existed: 0, failed: [] }
+
+    for (const r of targets) {
+      try {
+        const { data: dup, error: dupErr } = await supabase
+          .from('assessments')
+          .select('id')
+          .eq('tanggal', today)
+          .eq('ward_id', r.ward_id)
+          .eq('pharmacist_id', myId)
+          .ilike('nama_pasien', esc(r.nama_pasien))
+          .limit(1)
+        if (dupErr) throw dupErr
+
+        if (dup && dup.length > 0) {
+          summary.existed += 1
+        } else {
+          const { data: last, error: lastErr } = await supabase
+            .from('assessments')
+            .select('catatan_klinis, riwayat_alergi, riwayat_obat, ada_eso, meso_dilaporkan')
+            .eq('ward_id', r.ward_id)
+            .ilike('nama_pasien', esc(r.nama_pasien))
+            .order('tanggal', { ascending: false })
+            .order('created_at', { ascending: false })
+            .limit(1)
+          if (lastErr) throw lastErr
+          const prev = (last && last[0]) || {}
+          const { error: insErr } = await supabase.from('assessments').insert({
+            tanggal: today,
+            pharmacist_id: myId,
+            ward_id: r.ward_id,
+            nomor_kamar: r.nomor_kamar || null,
+            nama_pasien: r.nama_pasien,
+            catatan_klinis: prev.catatan_klinis || null,
+            riwayat_alergi: prev.riwayat_alergi || null,
+            riwayat_obat: prev.riwayat_obat || null,
+            status: 'Asesmen Ulang',
+            ada_eso: !!prev.ada_eso,
+            meso_dilaporkan: !!prev.meso_dilaporkan,
+          })
+          if (insErr) throw insErr
+          summary.added += 1
+        }
+
+        const { error: advErr } = await supabase
+          .from('reassessment_schedules')
+          .update({ last_done: today, next_due: addDays(today, r.interval_hari) })
+          .eq('id', r.id)
+        if (advErr) throw advErr
+      } catch (err) {
+        summary.failed.push(`${r.nama_pasien}: ${err.message}`)
+      }
+    }
+
+    setBulkBusy(false)
+    setSelected(new Set())
+    await load()
+
+    const parts = []
+    if (summary.added > 0) parts.push(`${summary.added} pasien masuk asesmen hari ini`)
+    if (summary.existed > 0) parts.push(`${summary.existed} sudah ada hari ini`)
+    if (summary.failed.length > 0) {
+      alert('Sebagian gagal diproses:\n' + summary.failed.join('\n'))
+      return
+    }
+    navigate('/assessments', { state: { notice: parts.join(' · ') + ' · jadwal berikutnya diperbarui' } })
+  }
 
   function startReassess(row) {
     navigate('/assessments', { state: { reassess: row } })
@@ -149,11 +254,22 @@ export default function ReassessmentPanel() {
             </option>
           ))}
         </select>
+        {assignments.size > 0 && (
+          <select className="toolbar-ward" value={filterShare} onChange={(e) => setFilterShare(e.target.value)} aria-label="Pembagian hari ini">
+            <option value="">Semua pembagian</option>
+            <option value="mine">Bagian saya hari ini</option>
+            <option value="unassigned">Belum dibagi</option>
+          </select>
+        )}
+        <button type="button" className="btn-outline" onClick={() => setShowDist((v) => !v)}>
+          {showDist ? 'Tutup pembagian' : 'Bagi jadwal hari ini'}
+        </button>
         {hasFilter && (
           <button
             type="button"
             className="btn-ghost"
             onClick={() => {
+              setFilterShare('')
               setFilterPharmacist('')
               setFilterWard('')
               setFilterDue('')
@@ -164,6 +280,18 @@ export default function ReassessmentPanel() {
         )}
       </div>
 
+      {showDist && !error && (
+        <ReassessmentDistribution
+          rows={rows}
+          wards={wards}
+          pharmacists={pharmacists}
+          assignments={assignments}
+          today={today}
+          myId={myId}
+          onSaved={load}
+        />
+      )}
+
       {loading && <p>Memuat…</p>}
       {error && <p className="form-error">{error}</p>}
       {!loading && !error && visible.length === 0 && (
@@ -172,14 +300,65 @@ export default function ReassessmentPanel() {
         </div>
       )}
 
+      {!loading && !error && selectable.length > 0 && (
+        <div className="sched-select-bar">
+          <span className="muted">
+            {selectedCount > 0
+              ? `${selectedCount} jadwal dipilih`
+              : 'Klik jadwal milik Anda untuk memilih, lalu masukkan ke asesmen hari ini'}
+          </span>
+          <span className="sched-select-actions">
+            {dueSelectable.length > 0 && (
+              <button
+                type="button"
+                className="link-btn"
+                onClick={() => setSelected(new Set(dueSelectable.map((r) => r.id)))}
+              >
+                Pilih yang jatuh tempo ({dueSelectable.length})
+              </button>
+            )}
+            <button type="button" className="link-btn" onClick={() => setSelected(new Set(selectable.map((r) => r.id)))}>
+              Pilih semua ({selectable.length})
+            </button>
+            {selectedCount > 0 && (
+              <>
+                <button type="button" className="link-btn" onClick={() => setSelected(new Set())}>
+                  Batal pilihan
+                </button>
+                <button type="button" onClick={addSelectedToToday} disabled={bulkBusy}>
+                  {bulkBusy ? 'Memproses…' : `Masukkan ${selectedCount} ke asesmen hari ini`}
+                </button>
+              </>
+            )}
+          </span>
+        </div>
+      )}
+
       <div className="antibiotic-list">
         {visible.map((r) => {
           const st = dueStatus(r.next_due, today)
           const canEdit = r.pharmacist_id === session?.user?.id || isAdmin
           const editing = editingId === r.id
+          const isMine = canPick(r)
+          const sharedTo = assignments.get(r.id)
+          const isSelected = selected.has(r.id)
           return (
-            <div key={r.id} className={`antibiotic-row sched-row sched-row--${st.level}`}>
+            <div
+              key={r.id}
+              className={`antibiotic-row sched-row sched-row--${st.level} ${isMine ? 'sched-row--selectable' : ''} ${isSelected ? 'is-selected' : ''}`}
+              onClick={isMine && !editing ? () => toggleSelected(r.id) : undefined}
+            >
               <div className="antibiotic-row-top">
+                {isMine && (
+                  <input
+                    type="checkbox"
+                    className="sched-check"
+                    checked={isSelected}
+                    onChange={() => toggleSelected(r.id)}
+                    onClick={(e) => e.stopPropagation()}
+                    aria-label={`Pilih ${r.nama_pasien}`}
+                  />
+                )}
                 <div className="antibiotic-row-main">
                   <strong>{r.nama_pasien}</strong>
                   <span className="muted">
@@ -192,6 +371,11 @@ export default function ReassessmentPanel() {
                     {r.profiles?.full_name || 'Apoteker'} · tiap {r.interval_hari} hari · jadwal {fmtDateId(r.next_due)}
                     {r.last_done ? ` · terakhir ${fmtDateId(r.last_done)}` : ''}
                   </p>
+                  {sharedTo && (
+                    <p className="sched-shared">
+                      Bagian hari ini: <strong>{nameOf(sharedTo)}{sharedTo === myId ? ' (saya)' : ''}</strong>
+                    </p>
+                  )}
                 </div>
                 <div className="antibiotic-row-side">
                   <span className={`badge sched-badge sched-badge--${st.level}`}>{st.label}</span>
@@ -199,7 +383,7 @@ export default function ReassessmentPanel() {
               </div>
 
               {canEdit && (
-                <div className="sched-actions">
+                <div className="sched-actions" onClick={(e) => e.stopPropagation()}>
                   {editing ? (
                     <>
                       <label className="sched-interval">

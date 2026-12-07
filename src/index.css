@@ -3460,3 +3460,30 @@ body,
 .sched-badge--today { background: var(--accent-review-soft); border-color: var(--accent-review); color: var(--accent-review); }
 .sched-box { display: flex; flex-direction: column; gap: 0.7rem; padding: 0.8rem 0.9rem; border: 1px dashed var(--border); border-radius: 12px; background: #f4f9f8; }
 .sched-box .sched-interval input { width: 5rem; }
+.sched-select-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.6rem; margin-bottom: 0.7rem; font-size: 0.88rem; }
+.sched-select-actions { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.9rem; }
+.sched-row--selectable { cursor: pointer; }
+.sched-row--selectable:hover { box-shadow: 0 0 0 2px var(--primary-soft); }
+.sched-row.is-selected { outline: 2px solid var(--primary); outline-offset: -2px; }
+.sched-check { width: 1.1rem; height: 1.1rem; margin-right: 0.6rem; flex-shrink: 0; cursor: pointer; }
+.sched-row .antibiotic-row-top { align-items: center; }
+.sched-row .antibiotic-row-main { flex: 1; min-width: 0; }
+
+/* ---------- Pembagian jadwal asesmen ulang ---------- */
+.dist-box { display: flex; flex-direction: column; gap: 0.9rem; padding: 0.9rem 1rem; margin-bottom: 1rem; border: 1px dashed var(--border); border-radius: 12px; background: #f4f9f8; }
+.dist-title { margin: 0; font-size: 0.95rem; font-weight: 700; }
+.dist-details > summary, .dist-pharm > summary { cursor: pointer; font-weight: 600; }
+.dist-pharm { margin: 0.4rem 0 0 0.8rem; }
+.dist-wards { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 0.15rem 0.8rem; margin: 0.4rem 0 0.4rem 0.2rem; }
+.dist-step { display: flex; flex-direction: column; gap: 0.5rem; align-items: flex-start; }
+.dist-duty { display: flex; flex-wrap: wrap; gap: 0.2rem 1.2rem; }
+.dist-result { display: flex; flex-direction: column; gap: 0.7rem; }
+.dist-group { border: 1px solid var(--border); border-radius: 10px; background: var(--surface); padding: 0.6rem 0.8rem; }
+.dist-group-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.4rem; margin-bottom: 0.4rem; }
+.dist-owned { font-size: 0.8rem; }
+.dist-patient { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0.3rem 0; border-top: 1px solid var(--border); font-size: 0.9rem; }
+.dist-patient-side { display: inline-flex; align-items: center; gap: 0.5rem; }
+.dist-patient-side select { width: auto; max-width: 11rem; }
+.dist-reason--own { background: var(--level-1-soft); color: var(--level-1); }
+.dist-reason--overflow, .dist-reason--nopj { background: var(--accent-review-soft); color: var(--accent-review); }
+.sched-shared { margin: 0.2rem 0 0; font-size: 0.85rem; }
