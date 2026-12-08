@@ -3487,3 +3487,13 @@ body,
 .dist-reason--own { background: var(--level-1-soft); color: var(--level-1); }
 .dist-reason--overflow, .dist-reason--nopj { background: var(--accent-review-soft); color: var(--accent-review); }
 .sched-shared { margin: 0.2rem 0 0; font-size: 0.85rem; }
+
+/* ---------- Admin: penanggung jawab ruangan ---------- */
+.pj-summary { margin: 0 0 0.6rem; font-size: 0.88rem; }
+.pj-list { display: flex; flex-direction: column; gap: 0.35rem; }
+.pj-item { border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+.pj-item.is-open { border-color: var(--primary); }
+.pj-head { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 0.6rem; padding: 0.6rem 0.8rem; background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.pj-head:hover { background: var(--primary-soft); border-radius: 10px; }
+.pj-body { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 0.2rem 1rem; padding: 0.3rem 0.9rem 0.8rem; }
+.pj-count--none { background: var(--accent-review-soft); color: var(--accent-review); }

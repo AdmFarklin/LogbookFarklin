@@ -18,16 +18,18 @@ drop policy if exists "ward_assignments_select_all" on public.ward_assignments;
 create policy "ward_assignments_select_all"
   on public.ward_assignments for select to authenticated using (true);
 
--- Semua apoteker boleh mengatur penanggung jawab ruangan.
--- Untuk membatasi ke admin saja, ganti `with check (true)` / `using (true)` di bawah dengan
--- exists (select 1 from public.profiles p where p.id = auth.uid() and p.role = 'admin')
+-- Hanya admin yang boleh mengatur penanggung jawab ruangan (lewat halaman Admin).
 drop policy if exists "ward_assignments_insert_all" on public.ward_assignments;
-create policy "ward_assignments_insert_all"
-  on public.ward_assignments for insert to authenticated with check (true);
-
 drop policy if exists "ward_assignments_delete_all" on public.ward_assignments;
-create policy "ward_assignments_delete_all"
-  on public.ward_assignments for delete to authenticated using (true);
+drop policy if exists "ward_assignments_insert_admin" on public.ward_assignments;
+create policy "ward_assignments_insert_admin"
+  on public.ward_assignments for insert to authenticated
+  with check (exists (select 1 from public.profiles p where p.id = auth.uid() and p.role = 'admin'));
+
+drop policy if exists "ward_assignments_delete_admin" on public.ward_assignments;
+create policy "ward_assignments_delete_admin"
+  on public.ward_assignments for delete to authenticated
+  using (exists (select 1 from public.profiles p where p.id = auth.uid() and p.role = 'admin'));
 
 -- 2. Hasil pembagian jadwal asesmen ulang per hari
 create table if not exists public.reassessment_assignments (

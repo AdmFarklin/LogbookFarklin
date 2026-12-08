@@ -11,8 +11,8 @@ const REASON_LABEL = {
 
 /**
  * Pembagian jadwal asesmen ulang hari ini antar apoteker.
- * 1) Atur penanggung jawab (PJ) ruangan per apoteker.
- * 2) Pilih apoteker yang bertugas hari ini, hitung pembagian, sesuaikan manual bila perlu, lalu simpan.
+ * Penanggung jawab (PJ) ruangan dibaca dari pengaturan admin; di sini pilih apoteker yang bertugas hari ini,
+ * hitung pembagian, sesuaikan manual bila perlu, lalu simpan.
  */
 export default function ReassessmentDistribution({ rows, wards, pharmacists, assignments, today, myId, onSaved }) {
   const [wardOwners, setWardOwners] = useState([]) // [{ ward_id, pharmacist_id }]
@@ -65,19 +65,9 @@ export default function ReassessmentDistribution({ rows, wards, pharmacists, ass
     return m
   }, [wardOwners])
 
-  const activeWards = wards.filter((w) => w.is_active !== false)
   const nameOf = (id) => pharmacists.find((p) => p.id === id)?.full_name || 'Apoteker'
   const wardName = (id) => wards.find((w) => w.id === id)?.name || ''
   const duePatients = rows.filter((r) => r.next_due <= today)
-
-  async function toggleWard(pharmacistId, wardId, checked) {
-    const { error: err } = checked
-      ? await supabase.from('ward_assignments').insert({ ward_id: wardId, pharmacist_id: pharmacistId })
-      : await supabase.from('ward_assignments').delete().eq('ward_id', wardId).eq('pharmacist_id', pharmacistId)
-    if (err) alert('Gagal menyimpan penanggung jawab: ' + err.message)
-    loadOwners()
-    setDraft(null)
-  }
 
   function toggleDuty(id) {
     setOnDuty((prev) => {
@@ -155,33 +145,13 @@ export default function ReassessmentDistribution({ rows, wards, pharmacists, ass
     <div className="dist-box">
       <h3 className="dist-title">Pembagian jadwal hari ini · {fmtDateId(today)}</h3>
 
-      <details className="dist-details">
-        <summary>1. Penanggung jawab ruangan</summary>
-        {ownersError && <p className="form-error">{ownersError}</p>}
-        <p className="abx-hint">Centang ruangan yang menjadi tanggung jawab tiap apoteker. Perubahan langsung tersimpan.</p>
-        {pharmacists.map((p) => (
-          <details key={p.id} className="dist-pharm">
-            <summary>
-              {p.full_name} <span className="muted">· {wardsByPharmacist.get(p.id)?.size || 0} ruangan</span>
-            </summary>
-            <div className="dist-wards">
-              {activeWards.map((w) => (
-                <label key={w.id} className="check-row">
-                  <input
-                    type="checkbox"
-                    checked={wardsByPharmacist.get(p.id)?.has(w.id) || false}
-                    onChange={(e) => toggleWard(p.id, w.id, e.target.checked)}
-                  />
-                  {w.name} (L{w.level})
-                </label>
-              ))}
-            </div>
-          </details>
-        ))}
-      </details>
+      <p className="abx-hint">
+        Penanggung jawab ruangan (default) diatur admin di halaman Admin. Pasien di ruangan PJ diprioritaskan ke apotekernya;
+        hasil di bawah tetap bisa disesuaikan manual.
+      </p>
 
       <div className="dist-step">
-        <strong>2. Apoteker bertugas hari ini</strong>
+        <strong>1. Apoteker bertugas hari ini</strong>
         <div className="dist-duty">
           {pharmacists.map((p) => (
             <label key={p.id} className="check-row">
@@ -206,7 +176,7 @@ export default function ReassessmentDistribution({ rows, wards, pharmacists, ass
 
       {draft && (
         <div className="dist-result">
-          <strong>3. Hasil pembagian (bisa disesuaikan)</strong>
+          <strong>2. Hasil pembagian (bisa disesuaikan)</strong>
           {groups.map((g) => {
             const owned = [...(wardsByPharmacist.get(g.id) || [])].map(wardName).filter(Boolean)
             return (
