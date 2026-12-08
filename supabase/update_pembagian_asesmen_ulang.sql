@@ -70,3 +70,24 @@ create policy "reassessment_update_own_or_admin"
       where a.schedule_id = reassessment_schedules.id and a.pharmacist_id = auth.uid()
     )
   );
+
+-- 4. Daftar apoteker AKTIF (akun yang tidak dinonaktifkan/di-ban admin) untuk semua akun yang login.
+--    Status aktif tersimpan di auth.users (banned_until), jadi dibaca lewat fungsi security definer.
+--    Dipakai di panel "Bagi jadwal hari ini" dan pengaturan PJ ruangan di halaman Admin.
+create or replace function public.active_pharmacists()
+returns table (id uuid, full_name text)
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select p.id, p.full_name
+  from public.profiles p
+  join auth.users u on u.id = p.id
+  where u.deleted_at is null
+    and (u.banned_until is null or u.banned_until <= now())
+  order by p.full_name;
+$$;
+
+revoke all on function public.active_pharmacists() from public;
+grant execute on function public.active_pharmacists() to authenticated;

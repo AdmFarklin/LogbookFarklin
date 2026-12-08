@@ -24,17 +24,30 @@ export default function ReassessmentDistribution({ rows, wards, pharmacists, ass
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
   const [prefilled, setPrefilled] = useState(false)
+  const [activeIds, setActiveIds] = useState(null) // Set id apoteker aktif; null bila belum termuat/tidak tersedia
+  const [activeLoaded, setActiveLoaded] = useState(false)
+  const [activeError, setActiveError] = useState('')
 
   useEffect(() => {
     loadOwners()
+    // Hanya apoteker aktif yang ditampilkan sebagai pilihan bertugas
+    supabase.rpc('active_pharmacists').then(({ data, error: err }) => {
+      if (err) {
+        setActiveError('Daftar apoteker aktif belum bisa dimuat, semua akun ditampilkan. Pastikan migrasi update_pembagian_asesmen_ulang.sql sudah dijalankan.')
+        setActiveIds(null)
+      } else {
+        setActiveIds(new Set((data || []).map((d) => d.id)))
+      }
+      setActiveLoaded(true)
+    })
   }, [])
 
   // Bila hari ini sudah ada pembagian, tandai apoteker yang sudah kebagian sebagai bertugas
   useEffect(() => {
-    if (prefilled || assignments.size === 0) return
-    setOnDuty(new Set(assignments.values()))
+    if (prefilled || !activeLoaded || assignments.size === 0) return
+    setOnDuty(new Set([...assignments.values()].filter((id) => !activeIds || activeIds.has(id))))
     setPrefilled(true)
-  }, [assignments, prefilled])
+  }, [assignments, prefilled, activeLoaded, activeIds])
 
   async function loadOwners() {
     const { data, error: err } = await supabase.from('ward_assignments').select('ward_id, pharmacist_id')
@@ -68,6 +81,8 @@ export default function ReassessmentDistribution({ rows, wards, pharmacists, ass
   const nameOf = (id) => pharmacists.find((p) => p.id === id)?.full_name || 'Apoteker'
   const wardName = (id) => wards.find((w) => w.id === id)?.name || ''
   const duePatients = rows.filter((r) => r.next_due <= today)
+  // Kandidat apoteker bertugas: hanya yang aktif
+  const dutyCandidates = activeIds ? pharmacists.filter((p) => activeIds.has(p.id)) : pharmacists
 
   function toggleDuty(id) {
     setOnDuty((prev) => {
@@ -82,7 +97,7 @@ export default function ReassessmentDistribution({ rows, wards, pharmacists, ass
   function compute() {
     setMessage('')
     setError('')
-    const ids = pharmacists.filter((p) => onDuty.has(p.id)).map((p) => p.id)
+    const ids = dutyCandidates.filter((p) => onDuty.has(p.id)).map((p) => p.id)
     if (ids.length === 0) {
       setError('Pilih minimal satu apoteker yang bertugas hari ini.')
       return
@@ -134,12 +149,12 @@ export default function ReassessmentDistribution({ rows, wards, pharmacists, ass
 
   const groups = useMemo(() => {
     if (!draft) return []
-    const ids = pharmacists.filter((p) => onDuty.has(p.id)).map((p) => p.id)
+    const ids = dutyCandidates.filter((p) => onDuty.has(p.id)).map((p) => p.id)
     return ids.map((id) => ({
       id,
       items: duePatients.filter((r) => draft.get(r.id)?.pharmacistId === id),
     }))
-  }, [draft, pharmacists, onDuty, rows, today])
+  }, [draft, dutyCandidates, onDuty, rows, today])
 
   return (
     <div className="dist-box">
@@ -152,8 +167,10 @@ export default function ReassessmentDistribution({ rows, wards, pharmacists, ass
 
       <div className="dist-step">
         <strong>1. Apoteker bertugas hari ini</strong>
+        {activeError && <p className="form-error">{activeError}</p>}
         <div className="dist-duty">
-          {pharmacists.map((p) => (
+          {dutyCandidates.length === 0 && activeLoaded && <span className="muted">Tidak ada apoteker aktif.</span>}
+          {dutyCandidates.map((p) => (
             <label key={p.id} className="check-row">
               <input type="checkbox" checked={onDuty.has(p.id)} onChange={() => toggleDuty(p.id)} />
               {p.full_name}
@@ -163,7 +180,7 @@ export default function ReassessmentDistribution({ rows, wards, pharmacists, ass
         </div>
         <p className="abx-hint">
           {duePatients.length} pasien jatuh tempo/terlambat akan dibagi
-          {onDuty.size > 0 ? ` ke ${onDuty.size} apoteker` : ''}.
+          {dutyCandidates.some((p) => onDuty.has(p.id)) ? ` ke ${dutyCandidates.filter((p) => onDuty.has(p.id)).length} apoteker` : ''}.
           {assignments.size > 0 ? ` Hari ini sudah ada pembagian untuk ${assignments.size} pasien; menyimpan akan menggantikannya.` : ''}
         </p>
         <button type="button" onClick={compute}>

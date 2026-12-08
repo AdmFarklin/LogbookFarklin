@@ -14,6 +14,7 @@ export default function WardAssignmentsManager() {
   const [error, setError] = useState('')
   const [openWardId, setOpenWardId] = useState(null)
   const [busyKey, setBusyKey] = useState(null)
+  const [activeFilter, setActiveFilter] = useState(true)
 
   useEffect(() => {
     loadAll()
@@ -23,11 +24,19 @@ export default function WardAssignmentsManager() {
     setLoading(true)
     const [w, p, a] = await Promise.all([
       supabase.from('wards').select('id, name, level, is_active').order('level').order('name'),
-      supabase.from('profiles').select('id, full_name').order('full_name'),
+      supabase.rpc('active_pharmacists'), // hanya apoteker aktif
       supabase.from('ward_assignments').select('ward_id, pharmacist_id'),
     ])
     setWards((w.data || []).filter((x) => x.is_active !== false))
-    setPharmacists(p.data || [])
+    if (p.error) {
+      // Migrasi belum dijalankan: tampilkan semua akun daripada daftar kosong
+      const all = await supabase.from('profiles').select('id, full_name').order('full_name')
+      setPharmacists(all.data || [])
+      setActiveFilter(false)
+    } else {
+      setPharmacists(p.data || [])
+      setActiveFilter(true)
+    }
     if (a.error) {
       setError('Data penanggung jawab ruangan belum bisa dimuat. Pastikan migrasi update_pembagian_asesmen_ulang.sql sudah dijalankan.')
       setAssignments([])
@@ -39,13 +48,16 @@ export default function WardAssignmentsManager() {
   }
 
   const byWard = useMemo(() => {
+    // Hanya hitung PJ yang apotekernya aktif (PJ akun nonaktif tidak ditampilkan)
+    const visibleIds = new Set(pharmacists.map((p) => p.id))
     const m = new Map()
     for (const a of assignments) {
+      if (activeFilter && !visibleIds.has(a.pharmacist_id)) continue
       if (!m.has(a.ward_id)) m.set(a.ward_id, new Set())
       m.get(a.ward_id).add(a.pharmacist_id)
     }
     return m
-  }, [assignments])
+  }, [assignments, pharmacists, activeFilter])
 
   const withoutPj = wards.filter((w) => !byWard.get(w.id)?.size).length
 
@@ -73,7 +85,7 @@ export default function WardAssignmentsManager() {
       <p className="section-note">
         Posisi default untuk pembagian jadwal asesmen ulang: pasien di ruangan ini diprioritaskan ke apoteker penanggung
         jawabnya. Satu apoteker bisa memegang beberapa ruangan, dan satu ruangan boleh punya lebih dari satu penanggung
-        jawab. Klik sebuah ruangan untuk melihat dan mengatur apotekernya.
+        jawab. Klik sebuah ruangan untuk melihat dan mengatur apotekernya (hanya akun apoteker yang aktif).
       </p>
 
       {loading && <p>Memuat…</p>}
@@ -106,7 +118,7 @@ export default function WardAssignmentsManager() {
                   </button>
                   {open && (
                     <div className="pj-body">
-                      {pharmacists.length === 0 && <p className="muted">Belum ada akun apoteker.</p>}
+                      {pharmacists.length === 0 && <p className="muted">Belum ada akun apoteker aktif.</p>}
                       {pharmacists.map((p) => (
                         <label key={p.id} className="check-row">
                           <input
