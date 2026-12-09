@@ -36,6 +36,11 @@ const ICONS = {
       <path d="m3 17 9 5 9-5" />
     </svg>
   ),
+  chart: (
+    <svg {...svgProps}>
+      <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />
+    </svg>
+  ),
   pill: (
     <svg {...svgProps}>
       <rect x="2.5" y="8.5" width="19" height="7" rx="3.5" transform="rotate(-45 12 12)" />
@@ -149,6 +154,7 @@ export default function Nav() {
           <NavItem to="/" end icon={ICONS.dashboard} label="Dashboard" onClick={closeMenu} />
           <NavItem to="/assessments" end icon={ICONS.clipboard} label="Asesmen Pasien" onClick={closeMenu} />
           <NavItem to="/assessments/all" icon={ICONS.layers} label="Semua Asesmen" onClick={closeMenu} />
+          <NavItem to="/rekap" icon={ICONS.chart} label="Rekapitulasi" onClick={closeMenu} />
         </div>
 
         <div className="nav-section">

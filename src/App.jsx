@@ -8,6 +8,7 @@ import Assessments from './pages/Assessments'
 import AllAssessments from './pages/AllAssessments'
 import Antibiotics from './pages/Antibiotics'
 import Pio from './pages/Pio'
+import Rekap from './pages/Rekap'
 import AllPio from './pages/AllPio'
 import Admin from './pages/Admin'
 
@@ -53,6 +54,16 @@ function AppRoutes() {
           <ProtectedRoute>
             <Layout>
               <AllAssessments />
+            </Layout>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/rekap"
+        element={
+          <ProtectedRoute>
+            <Layout>
+              <Rekap />
             </Layout>
           </ProtectedRoute>
         }
