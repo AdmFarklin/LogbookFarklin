@@ -9,6 +9,7 @@ import AllAssessments from './pages/AllAssessments'
 import Antibiotics from './pages/Antibiotics'
 import Pio from './pages/Pio'
 import Rekap from './pages/Rekap'
+import Pembagian from './pages/Pembagian'
 import AllPio from './pages/AllPio'
 import Admin from './pages/Admin'
 
@@ -54,6 +55,26 @@ function AppRoutes() {
           <ProtectedRoute>
             <Layout>
               <AllAssessments />
+            </Layout>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/pembagian"
+        element={
+          <ProtectedRoute>
+            <Layout>
+              <Pembagian tab="ulang" />
+            </Layout>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/pembagian/baru"
+        element={
+          <ProtectedRoute>
+            <Layout>
+              <Pembagian tab="baru" />
             </Layout>
           </ProtectedRoute>
         }

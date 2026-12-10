@@ -1,10 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { supabase } from '../supabaseClient'
 import { useAuth } from '../context/AuthContext'
 import { todayLocal } from '../lib/date'
 import { addDays, dueStatus, fmtDateId, parseInterval, MAX_INTERVAL_DAYS } from '../lib/reassessment'
-import ReassessmentDistribution from './ReassessmentDistribution'
 
 const DUE_FILTERS = [
   { value: '', label: 'Semua jadwal' },
@@ -30,7 +29,6 @@ export default function ReassessmentPanel() {
   const [filterDue, setFilterDue] = useState('')
   const [filterShare, setFilterShare] = useState('') // '' | 'mine' | 'unassigned'
   const [assignments, setAssignments] = useState(() => new Map()) // jadwal -> apoteker yang kebagian hari ini
-  const [showDist, setShowDist] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [editingId, setEditingId] = useState(null)
@@ -261,9 +259,9 @@ export default function ReassessmentPanel() {
             <option value="unassigned">Belum dibagi</option>
           </select>
         )}
-        <button type="button" className="btn-outline" onClick={() => setShowDist((v) => !v)}>
-          {showDist ? 'Tutup pembagian' : 'Bagi jadwal hari ini'}
-        </button>
+        <Link to="/pembagian" className="btn-outline">
+          Bagi jadwal hari ini
+        </Link>
         {hasFilter && (
           <button
             type="button"
@@ -279,18 +277,6 @@ export default function ReassessmentPanel() {
           </button>
         )}
       </div>
-
-      {showDist && !error && (
-        <ReassessmentDistribution
-          rows={rows}
-          wards={wards}
-          pharmacists={pharmacists}
-          assignments={assignments}
-          today={today}
-          myId={myId}
-          onSaved={load}
-        />
-      )}
 
       {loading && <p>Memuat…</p>}
       {error && <p className="form-error">{error}</p>}

@@ -36,6 +36,14 @@ const ICONS = {
       <path d="m3 17 9 5 9-5" />
     </svg>
   ),
+  share: (
+    <svg {...svgProps}>
+      <circle cx="6" cy="12" r="2.5" />
+      <circle cx="18" cy="6" r="2.5" />
+      <circle cx="18" cy="18" r="2.5" />
+      <path d="m8.2 10.8 7.6-3.6M8.2 13.2l7.6 3.6" />
+    </svg>
+  ),
   chart: (
     <svg {...svgProps}>
       <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />
@@ -154,6 +162,7 @@ export default function Nav() {
           <NavItem to="/" end icon={ICONS.dashboard} label="Dashboard" onClick={closeMenu} />
           <NavItem to="/assessments" end icon={ICONS.clipboard} label="Asesmen Pasien" onClick={closeMenu} />
           <NavItem to="/assessments/all" icon={ICONS.layers} label="Semua Asesmen" onClick={closeMenu} />
+          <NavItem to="/pembagian" icon={ICONS.share} label="Pembagian" onClick={closeMenu} />
           <NavItem to="/rekap" icon={ICONS.chart} label="Rekapitulasi" onClick={closeMenu} />
         </div>
 
