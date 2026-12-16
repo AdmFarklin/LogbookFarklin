@@ -12,6 +12,7 @@ import Rekap from './pages/Rekap'
 import Pembagian from './pages/Pembagian'
 import AllPio from './pages/AllPio'
 import Admin from './pages/Admin'
+import WardInput from './pages/WardInput'
 
 function Layout({ children }) {
   return (
@@ -45,6 +46,16 @@ function AppRoutes() {
           <ProtectedRoute>
             <Layout>
               <Assessments />
+            </Layout>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/assessments/ruangan"
+        element={
+          <ProtectedRoute>
+            <Layout>
+              <WardInput />
             </Layout>
           </ProtectedRoute>
         }

@@ -161,6 +161,7 @@ export default function Nav() {
           <div className="nav-section-title">Utama</div>
           <NavItem to="/" end icon={ICONS.dashboard} label="Dashboard" onClick={closeMenu} />
           <NavItem to="/assessments" end icon={ICONS.clipboard} label="Asesmen Pasien" onClick={closeMenu} />
+          <NavItem to="/assessments/ruangan" icon={ICONS.layers} label="Input per Ruangan" onClick={closeMenu} />
           <NavItem to="/assessments/all" icon={ICONS.layers} label="Semua Asesmen" onClick={closeMenu} />
           <NavItem to="/pembagian" icon={ICONS.share} label="Pembagian" onClick={closeMenu} />
           <NavItem to="/rekap" icon={ICONS.chart} label="Rekapitulasi" onClick={closeMenu} />
