@@ -3598,3 +3598,56 @@ a.btn-outline { text-decoration: none; display: inline-flex; align-items: center
 @media (max-width: 640px) { .modal-backdrop { padding: 0.5rem; } }
 .move-group { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; }
 .move-group input[type="date"] { width: auto; }
+
+/* ===== Animasi halus (paket dasar) ===== */
+@keyframes page-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes card-in {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes modal-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes modal-pop {
+  from { opacity: 0; transform: translateY(12px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+
+/* 1. Transisi halaman saat pindah menu */
+.app-main > * { animation: page-in 0.26s ease-out backwards; }
+.app-main > .modal-backdrop { animation: modal-fade 0.18s ease-out backwards; }
+
+/* 2. Kartu muncul bertahap (10 kartu pertama saja agar daftar panjang tidak terasa lambat) */
+.assessment-list > .assessment-card { animation: card-in 0.3s ease-out backwards; }
+.assessment-list > .assessment-card:nth-child(1) { animation-delay: 0s; }
+.assessment-list > .assessment-card:nth-child(2) { animation-delay: 0.04s; }
+.assessment-list > .assessment-card:nth-child(3) { animation-delay: 0.08s; }
+.assessment-list > .assessment-card:nth-child(4) { animation-delay: 0.12s; }
+.assessment-list > .assessment-card:nth-child(5) { animation-delay: 0.16s; }
+.assessment-list > .assessment-card:nth-child(6) { animation-delay: 0.2s; }
+.assessment-list > .assessment-card:nth-child(7) { animation-delay: 0.24s; }
+.assessment-list > .assessment-card:nth-child(8) { animation-delay: 0.28s; }
+.assessment-list > .assessment-card:nth-child(9) { animation-delay: 0.32s; }
+.assessment-list > .assessment-card:nth-child(n+10) { animation-delay: 0.36s; }
+
+/* 3. Umpan balik aksi */
+button { transition: background 0.15s ease, transform 0.1s ease, box-shadow 0.15s ease, opacity 0.15s ease; }
+button:active:not(:disabled) { transform: scale(0.97); }
+.assessment-card { transition: border-color 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease; }
+.print-checkbox input { transition: transform 0.12s ease; }
+.print-checkbox input:checked { animation: check-pop 0.2s ease-out; }
+@keyframes check-pop { 50% { transform: scale(1.25); } }
+
+/* 5. Form modal */
+.modal-backdrop { animation: modal-fade 0.18s ease-out backwards; }
+.modal-card { animation: modal-pop 0.22s ease-out backwards; }
+
+@media print {
+  .app-main > *, .assessment-list > .assessment-card, .modal-backdrop, .modal-card { animation: none !important; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .app-main > *, .assessment-list > .assessment-card, .modal-backdrop, .modal-card,
+  .print-checkbox input:checked { animation: none !important; }
+  button, button:active:not(:disabled) { transition: none; transform: none; }
+}

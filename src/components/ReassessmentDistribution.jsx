@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '../supabaseClient'
 import { distributePatients } from '../lib/distribution'
-import { fmtDateId } from '../lib/reassessment'
+import { diffDays, fmtDateId } from '../lib/reassessment'
 
 const REASON_LABEL = {
   own: 'Ruangan sendiri',
@@ -147,6 +147,21 @@ export default function ReassessmentDistribution({ rows, wards, pharmacists, ass
     onSaved()
   }
 
+  // Daftar pasien jatuh tempo per ruangan, ditampilkan sebelum pembagian dihitung
+  const dueByWard = useMemo(() => {
+    const m = new Map()
+    for (const r of duePatients) {
+      if (!m.has(r.ward_id)) m.set(r.ward_id, [])
+      m.get(r.ward_id).push(r)
+    }
+    return [...m.entries()]
+      .map(([wardId, items]) => ({
+        wardId,
+        items: items.sort((x, y) => x.next_due.localeCompare(y.next_due) || x.nama_pasien.localeCompare(y.nama_pasien)),
+      }))
+      .sort((x, y) => wardName(x.wardId).localeCompare(wardName(y.wardId)))
+  }, [rows, wards, today])
+
   const groups = useMemo(() => {
     if (!draft) return []
     const ids = dutyCandidates.filter((p) => onDuty.has(p.id)).map((p) => p.id)
@@ -190,6 +205,39 @@ export default function ReassessmentDistribution({ rows, wards, pharmacists, ass
 
       {error && <p className="form-error">{error}</p>}
       {message && <p className="abx-hint">{message}</p>}
+
+      {!draft && (
+        <div className="dist-step">
+          <strong>Pasien yang akan dibagi ({duePatients.length})</strong>
+          {duePatients.length === 0 && <p className="muted">Tidak ada pasien jatuh tempo atau terlambat hari ini.</p>}
+          {dueByWard.map((g) => (
+            <div key={g.wardId} className="dist-group">
+              <div className="dist-group-head">
+                <span>
+                  <strong>{wardName(g.wardId) || 'Ruangan'}</strong>
+                  <span className="muted"> · {g.items.length} pasien</span>
+                </span>
+              </div>
+              {g.items.map((r) => {
+                const late = diffDays(r.next_due, today)
+                const assignedTo = assignments.get(r.id)
+                return (
+                  <div key={r.id} className="dist-patient">
+                    <span>
+                      {r.nama_pasien}
+                      {r.nomor_kamar ? <span className="muted"> · kamar {r.nomor_kamar}</span> : null}
+                    </span>
+                    <span className="dist-patient-side">
+                      <span className="muted">{late > 0 ? `terlambat ${late} hari` : 'hari ini'}</span>
+                      {assignedTo && <span className="chip">Sudah dibagi: {nameOf(assignedTo)}</span>}
+                    </span>
+                  </div>
+                )
+              })}
+            </div>
+          ))}
+        </div>
+      )}
 
       {draft && (
         <div className="dist-result">
