@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '../supabaseClient'
+import { useAuth } from '../context/AuthContext'
 import { todayLocal } from '../lib/date'
 import { fetchAssessments, fetchPioRecords, exportLogbookXlsx } from '../lib/exportLogbook'
 
@@ -15,7 +16,13 @@ function monthRange(offset = 0) {
   return { from: iso(year, month, 1), to: iso(year, month, lastDay) }
 }
 
-export default function ExportPanel() {
+/**
+ * selfOnly: untuk semua akun — hanya logbook milik akun yang sedang login (tanpa pilihan apoteker lain).
+ * Tanpa selfOnly: panel admin dengan pilihan banyak apoteker.
+ */
+export default function ExportPanel({ selfOnly = false }) {
+  const { session } = useAuth()
+  const myId = session?.user?.id
   const [range, setRange] = useState(monthRange(0))
   const [profiles, setProfiles] = useState([])
   const [selected, setSelected] = useState(() => new Set())
@@ -25,18 +32,16 @@ export default function ExportPanel() {
   const [result, setResult] = useState(null)
 
   useEffect(() => {
-    supabase
-      .from('profiles')
-      .select('id, full_name, role')
-      .order('full_name')
-      .then(({ data }) => {
+    let q = supabase.from('profiles').select('id, full_name, role').order('full_name')
+    if (selfOnly) q = q.eq('id', myId)
+    q.then(({ data }) => {
         const list = data || []
         setProfiles(list)
         // Default: semua akun berperan apoteker
-        setSelected(new Set(list.filter((p) => p.role === 'apoteker').map((p) => p.id)))
+        setSelected(new Set(selfOnly ? list.map((p) => p.id) : list.filter((p) => p.role === 'apoteker').map((p) => p.id)))
         setLoadingProfiles(false)
       })
-  }, [])
+  }, [selfOnly, myId])
 
   const allSelected = useMemo(
     () => profiles.length > 0 && profiles.every((p) => selected.has(p.id)),
@@ -92,11 +97,12 @@ export default function ExportPanel() {
   }
 
   return (
-    <section className="admin-section">
-      <h2>Unduh Logbook (Excel)</h2>
+    <section className={selfOnly ? 'panel' : 'admin-section'}>
+      <h2>{selfOnly ? 'Unduh Logbook Saya (Excel)' : 'Unduh Logbook (Excel)'}</h2>
       <p className="section-note">
-        Menghasilkan file Excel dengan format logbook bulanan: satu sheet per apoteker, ditambah sheet
-        JUKNIS dan REKAPITULASI. Blok PIO (kolom K–R) terisi dari menu PIO.
+        {selfOnly
+          ? 'Menghasilkan file Excel format logbook bulanan berisi data asesmen dan PIO milik Anda saja.'
+          : 'Menghasilkan file Excel dengan format logbook bulanan: satu sheet per apoteker, ditambah sheet JUKNIS dan REKAPITULASI. Blok PIO (kolom K–R) terisi dari menu PIO.'}
       </p>
 
       <form className="export-form" onSubmit={handleExport}>
@@ -119,6 +125,7 @@ export default function ExportPanel() {
           </span>
         </div>
 
+        {!selfOnly && (
         <fieldset className="export-people">
           <legend>Apoteker yang disertakan</legend>
           {loadingProfiles ? (
@@ -141,6 +148,7 @@ export default function ExportPanel() {
             </>
           )}
         </fieldset>
+        )}
 
         <div>
           <button type="submit" disabled={busy || loadingProfiles}>

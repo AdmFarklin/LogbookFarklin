@@ -111,6 +111,8 @@ export default function AssessmentsView({ mode = 'mine' }) {
   const [error, setError] = useState('')
   const [copiedId, setCopiedId] = useState(null)
   const [selectedIds, setSelectedIds] = useState(() => new Set())
+  const [moveDate, setMoveDate] = useState('')
+  const [moving, setMoving] = useState(false)
   const [updatedAt, setUpdatedAt] = useState(null)
   const [toast, setToast] = useState(null)
   const [abx, setAbx] = useState(emptyAbx)
@@ -223,6 +225,19 @@ export default function AssessmentsView({ mode = 'mine' }) {
     }
   }
 
+  // Modal form: kunci scroll halaman di belakang dan tutup dengan Esc, posisi daftar tetap
+  useEffect(() => {
+    if (!showForm) return undefined
+    const prev = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    const onKey = (e) => e.key === 'Escape' && setShowForm(false)
+    window.addEventListener('keydown', onKey)
+    return () => {
+      document.body.style.overflow = prev
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [showForm])
+
   function showToast(message) {
     setToast({ id: Date.now(), message })
   }
@@ -303,6 +318,36 @@ export default function AssessmentsView({ mode = 'mine' }) {
 
   function clearSelection() {
     setSelectedIds(new Set())
+  }
+
+  // Pindah tanggal asesmen yang dipilih: delta = geser N hari (per baris), atau target = tanggal tujuan
+  async function moveSelected({ delta = 0, target = '' }) {
+    const picked = rows.filter((r) => selectedIds.has(r.id))
+    const movable = picked.filter((r) => r.pharmacist_id === session.user.id || isAdmin)
+    const skipped = picked.length - movable.length
+    if (movable.length === 0) {
+      showToast('Hanya asesmen milik Anda yang bisa dipindah tanggalnya')
+      return
+    }
+    if (target && !/^\d{4}-\d{2}-\d{2}$/.test(target)) {
+      showToast('Pilih tanggal tujuan dulu')
+      return
+    }
+    const label = target ? `ke ${fmtDateId(target)}` : delta > 0 ? `${delta} hari ke depan` : `${-delta} hari ke belakang`
+    if (!window.confirm(`Pindahkan ${movable.length} asesmen ${label}?${skipped ? `\n${skipped} asesmen milik apoteker lain dilewati.` : ''}`)) return
+
+    setMoving(true)
+    const results = await Promise.all(
+      movable.map((r) => supabase.from('assessments').update({ tanggal: target || addDays(r.tanggal, delta) }).eq('id', r.id))
+    )
+    setMoving(false)
+    const failed = results.filter((x) => x.error)
+    if (failed.length) alert(`${failed.length} asesmen gagal dipindah:\n${failed[0].error.message}`)
+    const okCount = movable.length - failed.length
+    clearSelection()
+    setMoveDate('')
+    await loadRows()
+    showToast(`${okCount} asesmen dipindah ${label}${skipped ? ` · ${skipped} dilewati` : ''}`)
   }
 
   function handlePrint() {
@@ -673,8 +718,8 @@ export default function AssessmentsView({ mode = 'mine' }) {
         <div className="print-bar no-print">
           <span className="muted">
             {selectedIds.size > 0
-              ? `${selectedIds.size} pasien dipilih untuk dicetak`
-              : 'Pilih pasien untuk dicetak sebagai referensi visite'}
+              ? `${selectedIds.size} pasien dipilih`
+              : 'Pilih pasien untuk dicetak (referensi visite) atau dipindah tanggalnya'}
           </span>
           <span className="print-bar-actions">
             <button type="button" className="link-btn" onClick={selectAllVisible}>
@@ -688,6 +733,18 @@ export default function AssessmentsView({ mode = 'mine' }) {
                 <button type="button" onClick={handlePrint}>
                   🖨️ Cetak {selectedIds.size} pasien
                 </button>
+                <span className="move-group">
+                  <button type="button" className="btn-outline" disabled={moving} onClick={() => moveSelected({ delta: -1 })} title="Mundurkan 1 hari">
+                    ‹ −1 hari
+                  </button>
+                  <button type="button" className="btn-outline" disabled={moving} onClick={() => moveSelected({ delta: 1 })} title="Majukan 1 hari">
+                    +1 hari ›
+                  </button>
+                  <input type="date" value={moveDate} onChange={(e) => setMoveDate(e.target.value)} aria-label="Tanggal tujuan" />
+                  <button type="button" className="btn-outline" disabled={moving || !moveDate} onClick={() => moveSelected({ target: moveDate })}>
+                    {moving ? 'Memindah…' : 'Pindah ke tanggal'}
+                  </button>
+                </span>
               </>
             )}
           </span>
@@ -695,7 +752,8 @@ export default function AssessmentsView({ mode = 'mine' }) {
       )}
 
       {showForm && (
-        <form className="panel-form no-print" onSubmit={handleSubmit}>
+        <div className="modal-backdrop no-print" role="dialog" aria-modal="true" aria-label="Form asesmen">
+        <form className="panel-form modal-card" onSubmit={handleSubmit}>
           <div className="form-section-title" role="heading" aria-level={3}>
             Identitas Pasien
           </div>
@@ -946,6 +1004,7 @@ export default function AssessmentsView({ mode = 'mine' }) {
             </button>
           </div>
         </form>
+        </div>
       )}
 
       {loading && (
