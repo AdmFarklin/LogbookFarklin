@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { NavLink } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
-import { THEMES, getSavedTheme, saveTheme } from '../lib/theme'
+import { THEMES, getSavedTheme, saveTheme, getSavedMode, saveMode } from '../lib/theme'
 
 const svgProps = {
   viewBox: '0 0 24 24',
@@ -104,8 +104,18 @@ function initials(name) {
 
 function ThemePicker() {
   const [current, setCurrent] = useState(getSavedTheme())
+  const [mode, setMode] = useState(getSavedMode())
   return (
     <div className="theme-picker">
+      <button
+        type="button"
+        className="mode-toggle"
+        aria-pressed={mode === 'dark'}
+        onClick={() => setMode(saveMode(mode === 'dark' ? 'light' : 'dark'))}
+      >
+        <span aria-hidden="true">{mode === 'dark' ? '☀' : '☾'}</span>
+        {mode === 'dark' ? 'Mode terang' : 'Mode gelap'}
+      </button>
       <div className="nav-section-title">Warna aplikasi</div>
       <div className="theme-swatches" role="radiogroup" aria-label="Pilih warna aplikasi">
         {THEMES.map((t) => (
@@ -192,6 +202,29 @@ export default function Nav() {
             {ICONS.logout}
           </button>
         </div>
+      </nav>
+
+      <nav className="bottom-nav" aria-label="Navigasi cepat">
+        <NavLink to="/" end className="bottom-nav-item">
+          {ICONS.dashboard}
+          <span>Beranda</span>
+        </NavLink>
+        <NavLink to="/assessments" end className="bottom-nav-item">
+          {ICONS.clipboard}
+          <span>Asesmen</span>
+        </NavLink>
+        <NavLink to="/assessments/ruangan" className="bottom-nav-item">
+          {ICONS.layers}
+          <span>Input</span>
+        </NavLink>
+        <NavLink to="/pembagian" className="bottom-nav-item">
+          {ICONS.share}
+          <span>Pembagian</span>
+        </NavLink>
+        <button type="button" className="bottom-nav-item bottom-nav-more" onClick={() => setOpen(true)} aria-label="Menu lainnya">
+          {ICONS.menu}
+          <span>Menu</span>
+        </button>
       </nav>
     </>
   )

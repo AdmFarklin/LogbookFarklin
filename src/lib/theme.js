@@ -24,12 +24,14 @@ export function applyTheme(id) {
   const v = theme.vars
   const s = document.documentElement.style
   s.setProperty('--accent', v.accent)
-  s.setProperty('--accent-dark', v.dark)
+  // Mode gelap: warna latar lembut menjadi transparan, teks aksen memakai versi terang
+  const dark = document.documentElement.getAttribute('data-mode') === 'dark'
+  s.setProperty('--accent-dark', dark ? v.onDark : v.dark)
   s.setProperty('--accent-light', v.light)
-  s.setProperty('--accent-soft', v.soft)
-  s.setProperty('--accent-tint', v.tint)
+  s.setProperty('--accent-soft', dark ? `rgba(${v.rgb},0.2)` : v.soft)
+  s.setProperty('--accent-tint', dark ? `rgba(${v.rgb},0.1)` : v.tint)
   s.setProperty('--accent-on-dark', v.onDark)
-  s.setProperty('--accent-border', v.border)
+  s.setProperty('--accent-border', dark ? `rgba(${v.rgb},0.35)` : v.border)
   s.setProperty('--accent-rgb', v.rgb)
   return theme.id
 }
@@ -44,6 +46,37 @@ export function saveTheme(id) {
   return applied
 }
 
+// Mode terang/gelap. Belum pernah dipilih -> ikuti pengaturan perangkat.
+const MODE_KEY = 'logbook-mode'
+
+export function getSavedMode() {
+  try {
+    const m = localStorage.getItem(MODE_KEY)
+    if (m === 'dark' || m === 'light') return m
+  } catch {
+    /* abaikan */
+  }
+  return typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+}
+
+export function applyMode(mode) {
+  const m = mode === 'dark' ? 'dark' : 'light'
+  document.documentElement.setAttribute('data-mode', m)
+  document.documentElement.style.colorScheme = m
+  applyTheme(getSavedTheme()) // warna aksen mengikuti mode
+  return m
+}
+
+export function saveMode(mode) {
+  const applied = applyMode(mode)
+  try {
+    localStorage.setItem(MODE_KEY, applied)
+  } catch {
+    /* mode tetap berlaku untuk sesi ini */
+  }
+  return applied
+}
+
 export function initTheme() {
-  applyTheme(getSavedTheme())
+  applyMode(getSavedMode())
 }

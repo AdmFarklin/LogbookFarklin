@@ -48,6 +48,8 @@ export default function Dashboard() {
   const [perPharmacist, setPerPharmacist] = useState([])
   const [todayCount, setTodayCount] = useState(null)
   const [todayTrend, setTodayTrend] = useState(null)
+  const [spark, setSpark] = useState(null)
+  const [progress, setProgress] = useState(null) // { baru, ulang, due, done }
   const [reviewList, setReviewList] = useState([])
   const [loading, setLoading] = useState(true)
 
@@ -72,6 +74,23 @@ export default function Dashboard() {
       .from('assessments')
       .select('*', { count: 'exact', head: true })
       .eq('tanggal', yesterday)
+
+    // Tren 7 hari terakhir (kartu statistik) dan progres hari ini
+    const days = Array.from({ length: 7 }, (_, i) => shiftDay(today, i - 6))
+    const countOn = (d) => supabase.from('assessments').select('*', { count: 'exact', head: true }).eq('tanggal', d)
+    const [sparkRes, baruRes, ulangRes, dueRes, doneRes] = await Promise.all([
+      Promise.all(days.map(countOn)),
+      supabase.from('assessments').select('*', { count: 'exact', head: true }).eq('tanggal', today).eq('status', 'Asesmen Baru'),
+      supabase.from('assessments').select('*', { count: 'exact', head: true }).eq('tanggal', today).eq('status', 'Asesmen Ulang'),
+      supabase.from('reassessment_schedules').select('*', { count: 'exact', head: true }).eq('is_active', true).lte('next_due', today),
+      supabase.from('reassessment_schedules').select('*', { count: 'exact', head: true }).eq('is_active', true).eq('last_done', today),
+    ])
+    setSpark(sparkRes.some((r) => r.error) ? null : sparkRes.map((r) => r.count ?? 0))
+    setProgress(
+      dueRes.error || doneRes.error
+        ? null
+        : { baru: baruRes.count ?? 0, ulang: ulangRes.count ?? 0, due: dueRes.count ?? 0, done: doneRes.count ?? 0 }
+    )
 
     const { data: antibiotics } = await supabase
       .from('antibiotic_monitoring')
@@ -130,6 +149,7 @@ export default function Dashboard() {
           value={loading ? '—' : todayCount}
           label="Asesmen hari ini"
           trend={loading ? undefined : todayTrend}
+          spark={loading ? undefined : spark}
         />
         <StatCard
           icon={Icons.report}
@@ -150,6 +170,39 @@ export default function Dashboard() {
           label="Antibiotik perlu perhatian"
         />
       </div>
+
+      {!loading && progress && (
+        <section className="panel today-panel">
+          <h2>Ringkasan hari ini</h2>
+          <div className="today-grid">
+            <div className="today-item">
+              <strong>{progress.baru}</strong>
+              <span>Pasien baru</span>
+            </div>
+            <div className="today-item">
+              <strong>{progress.ulang}</strong>
+              <span>Asesmen ulang tercatat</span>
+            </div>
+            <Link to="/pembagian" className={`today-item today-item--link${progress.due > 0 ? ' is-due' : ''}`}>
+              <strong>{progress.due}</strong>
+              <span>Asesmen ulang jatuh tempo →</span>
+            </Link>
+          </div>
+          {progress.done + progress.due > 0 && (
+            <div className="today-progress">
+              <div className="today-progress-head">
+                <span>Progres asesmen ulang</span>
+                <strong>
+                  {progress.done} dari {progress.done + progress.due} selesai
+                </strong>
+              </div>
+              <span className="pharm-bar-track">
+                <span className="pharm-bar-fill" style={{ width: `${(progress.done / (progress.done + progress.due)) * 100}%` }} />
+              </span>
+            </div>
+          )}
+        </section>
+      )}
 
       <section className="panel">
         <h2>Asesmen per apoteker bulan ini</h2>

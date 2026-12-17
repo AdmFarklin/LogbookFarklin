@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react'
 import { NavLink } from 'react-router-dom'
 
 /* Ikon garis sederhana (24x24) — dipakai di kartu statistik */
@@ -141,7 +142,53 @@ export default function PageHero({
  * trend (opsional): { dir: 'up' | 'down', value: number, label?: string }
  * -> menampilkan penanda kecil ▲/▼ di samping angka.
  */
-export function StatCard({ icon, tone = 'teal', value, label, trend }) {
+// Angka menghitung naik dari 0 (dimatikan bila pengguna memilih kurangi gerakan)
+function CountUp({ value }) {
+  const [shown, setShown] = useState(value)
+  const prev = useRef(0)
+  useEffect(() => {
+    if (typeof value !== 'number') return undefined
+    const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    if (reduce) {
+      setShown(value)
+      prev.current = value
+      return undefined
+    }
+    const from = prev.current
+    const start = performance.now()
+    const duration = 600
+    let raf
+    const tick = (now) => {
+      const t = Math.min(1, (now - start) / duration)
+      const eased = 1 - (1 - t) * (1 - t)
+      setShown(Math.round(from + (value - from) * eased))
+      if (t < 1) raf = requestAnimationFrame(tick)
+      else prev.current = value
+    }
+    raf = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(raf)
+  }, [value])
+  return typeof value === 'number' ? shown : value
+}
+
+// Grafik mini tren (maks. 7 titik)
+export function Sparkline({ data }) {
+  if (!Array.isArray(data) || data.length < 2) return null
+  const w = 72
+  const h = 26
+  const max = Math.max(...data, 1)
+  const step = w / (data.length - 1)
+  const pts = data.map((v, i) => `${(i * step).toFixed(1)},${(h - 2 - (v / max) * (h - 6)).toFixed(1)}`)
+  const last = pts[pts.length - 1].split(',')
+  return (
+    <svg className="sparkline" viewBox={`0 0 ${w} ${h}`} width={w} height={h} role="img" aria-label={`Tren 7 hari: ${data.join(', ')}`}>
+      <polyline points={pts.join(' ')} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+      <circle cx={last[0]} cy={last[1]} r="2.4" fill="currentColor" />
+    </svg>
+  )
+}
+
+export function StatCard({ icon, tone = 'teal', value, label, trend, spark }) {
   const hasTrend = !!trend && (trend.dir === 'up' || trend.dir === 'down')
   const trendText = hasTrend
     ? `${trend.dir === 'up' ? 'naik' : 'turun'} ${trend.value}${trend.label ? ` ${trend.label}` : ''}`
@@ -152,7 +199,7 @@ export function StatCard({ icon, tone = 'teal', value, label, trend }) {
       <div className="stat2-text">
         {hasTrend ? (
           <div className="stat2-value">
-            <strong>{value}</strong>
+            <strong><CountUp value={value} /></strong>
             <span className={`stat2-trend stat2-trend--${trend.dir}`} title={trendText}>
               <span aria-hidden="true">
                 {trend.dir === 'up' ? '▲' : '▼'} {trend.value}
@@ -161,10 +208,11 @@ export function StatCard({ icon, tone = 'teal', value, label, trend }) {
             </span>
           </div>
         ) : (
-          <strong>{value}</strong>
+          <strong><CountUp value={value} /></strong>
         )}
         <span>{label}</span>
       </div>
+      {spark && <Sparkline data={spark} />}
     </div>
   )
 }

@@ -15,6 +15,22 @@ const PERIOD_OPTIONS = [
   { value: 'all', label: 'Semua tanggal' },
 ]
 
+// Preferensi tampilan disimpan per perangkat
+function readPref(key) {
+  try {
+    return localStorage.getItem(key)
+  } catch {
+    return null
+  }
+}
+function writePref(key, value) {
+  try {
+    localStorage.setItem(key, value)
+  } catch {
+    /* penyimpanan tidak tersedia */
+  }
+}
+
 function fmtDateId(iso) {
   const [y, m, d] = String(iso).split('-')
   return `${d}/${m}/${y}`
@@ -113,6 +129,14 @@ export default function AssessmentsView({ mode = 'mine' }) {
   const [selectedIds, setSelectedIds] = useState(() => new Set())
   const [moveDate, setMoveDate] = useState('')
   const [moving, setMoving] = useState(false)
+  const [filterEso, setFilterEso] = useState(false)
+  const [compact, setCompact] = useState(() => readPref('logbook-compact') === '1')
+  const [grouped, setGrouped] = useState(() => readPref('logbook-grouped') === '1')
+  const [collapsedWards, setCollapsedWards] = useState(() => new Set())
+  const [expandedIds, setExpandedIds] = useState(() => new Set())
+  const searchRef = useRef(null)
+  const swipeRef = useRef(null)
+  const startNewRef = useRef(null)
   const [updatedAt, setUpdatedAt] = useState(null)
   const [toast, setToast] = useState(null)
   const [abx, setAbx] = useState(emptyAbx)
@@ -165,7 +189,7 @@ export default function AssessmentsView({ mode = 'mine' }) {
     loadRows(PAGE_SIZE)
     setSelectedIds(new Set())
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [period, filterDate, rangeFrom, rangeTo, filterWard, filterStatus, filterPharmacist, debouncedSearch, mode])
+  }, [period, filterDate, rangeFrom, rangeTo, filterWard, filterStatus, filterEso, filterPharmacist, debouncedSearch, mode])
 
   useEffect(() => {
     if (!toast) return undefined
@@ -238,6 +262,24 @@ export default function AssessmentsView({ mode = 'mine' }) {
     }
   }, [showForm])
 
+  // Pintasan keyboard (laptop): "/" fokus ke pencarian, "N" asesmen baru
+  useEffect(() => {
+    function onKey(e) {
+      if (e.ctrlKey || e.metaKey || e.altKey || showForm) return
+      const tag = (e.target.tagName || '').toLowerCase()
+      if (['input', 'textarea', 'select'].includes(tag) || e.target.isContentEditable) return
+      if (e.key === '/') {
+        e.preventDefault()
+        searchRef.current?.focus()
+      } else if ((e.key === 'n' || e.key === 'N') && isMineMode) {
+        e.preventDefault()
+        startNewRef.current?.()
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [showForm, isMineMode])
+
   function showToast(message) {
     setToast({ id: Date.now(), message })
   }
@@ -252,6 +294,7 @@ export default function AssessmentsView({ mode = 'mine' }) {
     }
     if (filterWard) query = query.eq('ward_id', Number(filterWard))
     if (filterStatus) query = query.eq('status', filterStatus)
+    if (filterEso) query = query.eq('ada_eso', true)
     if (isMineMode) query = query.eq('pharmacist_id', session.user.id)
     else if (filterPharmacist) query = query.eq('pharmacist_id', filterPharmacist)
     if (debouncedSearch) query = query.ilike('nama_pasien', `%${debouncedSearch.replace(/[\\%_]/g, '\\$&')}%`)
@@ -301,7 +344,7 @@ export default function AssessmentsView({ mode = 'mine' }) {
       ? `${fmtDateId(rangeFrom <= rangeTo ? rangeFrom : rangeTo)} – ${fmtDateId(rangeFrom <= rangeTo ? rangeTo : rangeFrom)}`
       : 'Semua tanggal'
   const hasMore = rows.length < totalCount
-  const hasActiveFilter = !!(filterWard || filterStatus || filterPharmacist || debouncedSearch)
+  const hasActiveFilter = !!(filterWard || filterStatus || filterEso || filterPharmacist || debouncedSearch)
 
   function toggleSelected(id) {
     setSelectedIds((prev) => {
@@ -609,6 +652,174 @@ export default function AssessmentsView({ mode = 'mine' }) {
     }
   }
 
+  startNewRef.current = startNew
+
+  function toggleWardCollapsed(id) {
+    setCollapsedWards((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
+
+  function toggleExpanded(id) {
+    setExpandedIds((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
+
+  // Geser kartu di layar sentuh: kanan = Ubah, kiri = Hapus (hanya untuk pemilik asesmen/admin)
+  function onCardTouchStart(e) {
+    if (e.target.closest('input, select, textarea, button, a')) {
+      swipeRef.current = null
+      return
+    }
+    const t = e.touches[0]
+    swipeRef.current = { x: t.clientX, y: t.clientY }
+  }
+  function onCardTouchEnd(e, row, canEdit) {
+    const start = swipeRef.current
+    swipeRef.current = null
+    if (!start || !canEdit) return
+    const t = e.changedTouches[0]
+    const dx = t.clientX - start.x
+    const dy = t.clientY - start.y
+    if (Math.abs(dx) > 90 && Math.abs(dy) < 40) {
+      if (dx > 0) startEdit(row)
+      else handleDelete(row.id)
+    }
+  }
+
+  function renderCard(row) {
+    const isSelected = selectedIds.has(row.id)
+    const statusSlug = row.status.replace(/\s+/g, '-').toLowerCase()
+    const canEdit = row.pharmacist_id === session.user.id || isAdmin
+    const extras = [
+      row.riwayat_obat && { label: 'Riwayat obat', text: row.riwayat_obat, cls: '' },
+      row.drp_terkonfirmasi && { label: 'DRP', text: row.drp_terkonfirmasi, cls: 'fbox--drp' },
+      row.feedback_usul && { label: 'Feedback / usul', text: row.feedback_usul, cls: '' },
+    ].filter(Boolean)
+    // Tampilan padat: terapi dan alergi (informasi keselamatan) tetap tampil; sisanya lewat tombol Detail
+    const showExtras = !compact || expandedIds.has(row.id)
+    const hasDetail = row.catatan_klinis || row.riwayat_alergi || (showExtras && extras.length > 0)
+    const urgency = row.ada_eso ? (row.meso_dilaporkan ? ' pcard--meso' : ' pcard--eso') : ''
+    return (
+      <article
+        key={row.id}
+        className={`assessment-card pcard pcard--${statusSlug}${urgency}${compact ? ' pcard--compact' : ''} ${isSelected ? 'is-selected-for-print' : ''}`}
+        onTouchStart={onCardTouchStart}
+        onTouchEnd={(e) => onCardTouchEnd(e, row, canEdit)}
+      >
+        <div className="pcard-top">
+          <label className="print-checkbox no-print" title="Pilih untuk dicetak">
+            <input type="checkbox" checked={isSelected} onChange={() => toggleSelected(row.id)} aria-label={`Cetak ${row.nama_pasien}`} />
+          </label>
+          <h3 className="pcard-name">{row.nama_pasien}</h3>
+          {period !== 'date' && <span className="chip chip--date">{fmtDateId(row.tanggal)}</span>}
+          {row.wards && !grouped && (
+            <span className={`chip chip--level-${row.wards.level}`}>
+              {row.wards.name} · L{row.wards.level}
+            </span>
+          )}
+          {row.nomor_kamar && <span className="chip chip--room">Kamar {row.nomor_kamar}</span>}
+          {row.ada_eso && <span className="flag flag--eso">ESO</span>}
+          {row.ada_eso &&
+            (row.meso_dilaporkan ? (
+              <span className="flag flag--meso">MESO dilaporkan</span>
+            ) : (
+              <span className="flag flag--pending">Belum lapor MESO</span>
+            ))}
+          <span className={`status-pill status-pill--${statusSlug} pcard-status`}>{row.status}</span>
+        </div>
+
+        {hasDetail && (
+          <div className="pcard-body">
+            {row.catatan_klinis && (
+              <div className="fbox fbox--wide">
+                <span className="info-label">
+                  Diagnosa &amp; terapi
+                  {copiedId === row.id && <em className="copied-note"> · tersalin</em>}
+                </span>
+                <p
+                  className="copyable-text therapy-text"
+                  role="button"
+                  tabIndex={0}
+                  title="Klik untuk menyalin"
+                  onClick={() => handleCopy(row.catatan_klinis, row.id)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault()
+                      handleCopy(row.catatan_klinis, row.id)
+                    }
+                  }}
+                >
+                  {row.catatan_klinis}
+                </p>
+              </div>
+            )}
+            {row.riwayat_alergi && (
+              <div className="fbox fbox--alergi">
+                <span className="info-label">Alergi</span>
+                <p>{row.riwayat_alergi}</p>
+              </div>
+            )}
+            {showExtras &&
+              extras.map((x) => (
+                <div key={x.label} className={`fbox ${x.cls}`}>
+                  <span className="info-label">{x.label}</span>
+                  <p>{x.text}</p>
+                </div>
+              ))}
+          </div>
+        )}
+
+        <div className="print-notes" aria-hidden="true">
+          <span>Catatan</span>
+        </div>
+
+        <div className="pcard-foot no-print">
+          <span className="pcard-time">
+            Dicatat {fmtStamp(row.created_at)}
+            {!isMineMode && row.profiles?.full_name ? ` · oleh ${row.profiles.full_name}` : ''}
+          </span>
+          <span className="row-actions">
+            {compact && extras.length > 0 && (
+              <button type="button" className="link-btn" onClick={() => toggleExpanded(row.id)} aria-expanded={expandedIds.has(row.id)}>
+                {expandedIds.has(row.id) ? 'Sembunyikan detail' : `Detail (${extras.length})`}
+              </button>
+            )}
+            {canEdit && (
+              <>
+                <button className="link-btn" onClick={() => startEdit(row)}>
+                  Ubah
+                </button>
+                <button className="link-btn link-btn--danger" onClick={() => handleDelete(row.id)}>
+                  Hapus
+                </button>
+              </>
+            )}
+          </span>
+        </div>
+      </article>
+    )
+  }
+
+  // Kelompok per ruangan (urutan sesuai kemunculan pertama di daftar)
+  const wardGroups = (() => {
+    if (!grouped) return []
+    const m = new Map()
+    for (const r of visibleRows) {
+      const key = r.ward_id ?? 0
+      if (!m.has(key)) m.set(key, { id: key, name: r.wards?.name || 'Tanpa ruangan', level: r.wards?.level, items: [] })
+      m.get(key).items.push(r)
+    }
+    return [...m.values()]
+  })()
+
   const fmtTime = (d) => d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })
   const fmtStamp = (iso) => (iso ? new Date(iso).toLocaleString('id-ID') : '')
 
@@ -646,7 +857,8 @@ export default function AssessmentsView({ mode = 'mine' }) {
             {Icons.search}
             <input
               type="text"
-              placeholder="Cari nama pasien…"
+              ref={searchRef}
+              placeholder="Cari nama pasien…  (tekan /)"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
@@ -676,14 +888,6 @@ export default function AssessmentsView({ mode = 'mine' }) {
               </option>
             ))}
           </select>
-          <select className="toolbar-ward" value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)} aria-label="Status">
-            <option value="">Semua status</option>
-            {STATUS_OPTIONS.map((st) => (
-              <option key={st} value={st}>
-                {st}
-              </option>
-            ))}
-          </select>
           {!isMineMode && (
             <select className="toolbar-ward" value={filterPharmacist} onChange={(e) => setFilterPharmacist(e.target.value)} aria-label="Apoteker">
               <option value="">Semua apoteker</option>
@@ -702,6 +906,7 @@ export default function AssessmentsView({ mode = 'mine' }) {
                 setSearch('')
                 setFilterWard('')
                 setFilterStatus('')
+                setFilterEso(false)
                 setFilterPharmacist('')
               }}
             >
@@ -713,6 +918,66 @@ export default function AssessmentsView({ mode = 'mine' }) {
           </button>
           {updatedAt && <span className="toolbar-time">Diperbarui {fmtTime(updatedAt)}</span>}
         </div>
+
+      <div className="quick-filters no-print">
+        <div className="quick-chips" role="group" aria-label="Filter cepat">
+          <button
+            type="button"
+            className={`fchip${!filterStatus && !filterEso ? ' is-on' : ''}`}
+            aria-pressed={!filterStatus && !filterEso}
+            onClick={() => {
+              setFilterStatus('')
+              setFilterEso(false)
+            }}
+          >
+            Semua
+          </button>
+          {STATUS_OPTIONS.map((st) => (
+            <button
+              key={st}
+              type="button"
+              className={`fchip${filterStatus === st ? ' is-on' : ''}`}
+              aria-pressed={filterStatus === st}
+              onClick={() => setFilterStatus(filterStatus === st ? '' : st)}
+            >
+              {st}
+            </button>
+          ))}
+          <button
+            type="button"
+            className={`fchip fchip--eso${filterEso ? ' is-on' : ''}`}
+            aria-pressed={filterEso}
+            onClick={() => setFilterEso((v) => !v)}
+          >
+            Ada ESO
+          </button>
+        </div>
+        <div className="view-toggles" role="group" aria-label="Tampilan daftar">
+          <button
+            type="button"
+            className={`fchip${grouped ? ' is-on' : ''}`}
+            aria-pressed={grouped}
+            onClick={() => {
+              setGrouped(!grouped)
+              writePref('logbook-grouped', !grouped ? '1' : '0')
+            }}
+          >
+            Per ruangan
+          </button>
+          <button
+            type="button"
+            className={`fchip${compact ? ' is-on' : ''}`}
+            aria-pressed={compact}
+            onClick={() => {
+              setCompact(!compact)
+              writePref('logbook-compact', !compact ? '1' : '0')
+            }}
+          >
+            Tampilan padat
+          </button>
+        </div>
+      </div>
+      <p className="swipe-hint no-print">Geser kartu ke kanan untuk Ubah, ke kiri untuk Hapus.</p>
 
       {!loading && visibleRows.length > 0 && (
         <div className="print-bar no-print">
@@ -1032,9 +1297,16 @@ export default function AssessmentsView({ mode = 'mine' }) {
               : period === 'all' ? 'Belum ada asesmen.' : 'Belum ada asesmen pada periode ini.'}
           </p>
           {isMineMode && (
-            <button type="button" onClick={startNew}>
-              + Buat asesmen
-            </button>
+            <div className="empty-actions">
+              <button type="button" onClick={startNew}>
+                + Buat asesmen
+              </button>
+              {!search && !hasActiveFilter && (
+                <button type="button" className="btn-outline" onClick={() => navigate('/assessments/ruangan')}>
+                  Tempel dari Input per Ruangan
+                </button>
+              )}
+            </div>
           )}
         </div>
       )}
@@ -1051,121 +1323,34 @@ export default function AssessmentsView({ mode = 'mine' }) {
         </span>
       </div>
 
-      <div className="assessment-list">
-        {!loading && visibleRows.map((row) => {
-          const isSelected = selectedIds.has(row.id)
-          const statusSlug = row.status.replace(/\s+/g, '-').toLowerCase()
-          const canEdit = row.pharmacist_id === session.user.id || isAdmin
-          const hasDetail =
-            row.catatan_klinis || row.riwayat_alergi || row.riwayat_obat || row.drp_terkonfirmasi || row.feedback_usul
-          return (
-            <article
-              key={row.id}
-              className={`assessment-card pcard pcard--${statusSlug} ${isSelected ? 'is-selected-for-print' : ''}`}
-            >
-              <div className="pcard-top">
-                <label className="print-checkbox no-print" title="Pilih untuk dicetak">
-                  <input
-                    type="checkbox"
-                    checked={isSelected}
-                    onChange={() => toggleSelected(row.id)}
-                    aria-label={`Cetak ${row.nama_pasien}`}
-                  />
-                </label>
-                <h3 className="pcard-name">{row.nama_pasien}</h3>
-                {period !== 'date' && <span className="chip chip--date">{fmtDateId(row.tanggal)}</span>}
-                {row.wards && (
-                  <span className={`chip chip--level-${row.wards.level}`}>
-                    {row.wards.name} · L{row.wards.level}
-                  </span>
-                )}
-                {row.nomor_kamar && <span className="chip chip--room">Kamar {row.nomor_kamar}</span>}
-                {row.ada_eso && <span className="flag flag--eso">ESO</span>}
-                {row.ada_eso &&
-                  (row.meso_dilaporkan ? (
-                    <span className="flag flag--meso">MESO dilaporkan</span>
-                  ) : (
-                    <span className="flag flag--pending">Belum lapor MESO</span>
-                  ))}
-                <span className={`status-pill status-pill--${statusSlug} pcard-status`}>{row.status}</span>
-              </div>
-
-              {hasDetail && (
-                <div className="pcard-body">
-                  {row.catatan_klinis && (
-                    <div className="fbox fbox--wide">
-                      <span className="info-label">
-                        Diagnosa &amp; terapi
-                        {copiedId === row.id && <em className="copied-note"> · tersalin</em>}
-                      </span>
-                      <p
-                        className="copyable-text"
-                        role="button"
-                        tabIndex={0}
-                        title="Klik untuk menyalin"
-                        onClick={() => handleCopy(row.catatan_klinis, row.id)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' || e.key === ' ') {
-                            e.preventDefault()
-                            handleCopy(row.catatan_klinis, row.id)
-                          }
-                        }}
-                      >
-                        {row.catatan_klinis}
-                      </p>
-                    </div>
-                  )}
-                  {row.riwayat_alergi && (
-                    <div className="fbox fbox--alergi">
-                      <span className="info-label">Alergi</span>
-                      <p>{row.riwayat_alergi}</p>
-                    </div>
-                  )}
-                  {row.riwayat_obat && (
-                    <div className="fbox">
-                      <span className="info-label">Riwayat obat</span>
-                      <p>{row.riwayat_obat}</p>
-                    </div>
-                  )}
-                  {row.drp_terkonfirmasi && (
-                    <div className="fbox fbox--drp">
-                      <span className="info-label">DRP</span>
-                      <p>{row.drp_terkonfirmasi}</p>
-                    </div>
-                  )}
-                  {row.feedback_usul && (
-                    <div className="fbox">
-                      <span className="info-label">Feedback / usul</span>
-                      <p>{row.feedback_usul}</p>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              <div className="print-notes" aria-hidden="true">
-                <span>Catatan</span>
-              </div>
-
-              <div className="pcard-foot no-print">
-                <span className="pcard-time">
-                  Dicatat {fmtStamp(row.created_at)}
-                  {!isMineMode && row.profiles?.full_name ? ` · oleh ${row.profiles.full_name}` : ''}
-                </span>
-                {canEdit && (
-                  <span className="row-actions">
-                    <button className="link-btn" onClick={() => startEdit(row)}>
-                      Ubah
-                    </button>
-                    <button className="link-btn link-btn--danger" onClick={() => handleDelete(row.id)}>
-                      Hapus
-                    </button>
-                  </span>
-                )}
-              </div>
-            </article>
-          )
-        })}
-      </div>
+      {grouped ? (
+        <div className="assessment-groups">
+          {!loading &&
+            wardGroups.map((g) => {
+              const collapsed = collapsedWards.has(g.id)
+              return (
+                <section key={g.id} className="ward-group">
+                  <button
+                    type="button"
+                    className="ward-group-head no-print"
+                    aria-expanded={!collapsed}
+                    onClick={() => toggleWardCollapsed(g.id)}
+                  >
+                    <span className={`ward-group-caret${collapsed ? ' is-closed' : ''}`} aria-hidden="true">
+                      ▾
+                    </span>
+                    <strong>{g.name}</strong>
+                    {g.level && <span className={`chip chip--level-${g.level}`}>L{g.level}</span>}
+                    <span className="ward-group-count">{g.items.length} pasien</span>
+                  </button>
+                  {!collapsed && <div className="assessment-list">{g.items.map(renderCard)}</div>}
+                </section>
+              )
+            })}
+        </div>
+      ) : (
+        <div className="assessment-list">{!loading && visibleRows.map(renderCard)}</div>
+      )}
 
       {!loading && rows.length > 0 && (
         <div className="load-more no-print">
@@ -1180,6 +1365,12 @@ export default function AssessmentsView({ mode = 'mine' }) {
         </div>
       )}
       </div>
+
+      {isMineMode && !showForm && (
+        <button type="button" className="fab no-print" onClick={startNew} aria-label="Asesmen baru" title="Asesmen baru (N)">
+          +
+        </button>
+      )}
 
       <div className="toast-region no-print" role="status" aria-live="polite">
         {toast && (
