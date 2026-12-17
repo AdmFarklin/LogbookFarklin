@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext'
 import { todayLocal } from '../lib/date'
 import { aggregate, monthBounds, monthLabel, monthOptions, shiftMonth, shortName, cleanName } from '../lib/rekap'
 import PageHero, { StatCard, Icons } from '../components/PageHero'
+import ExportPanel from '../components/ExportPanel'
 import { StackedBars, Donut, DailyColumns, HBars, Heatmap, Legend, LEVEL_COLORS, LEVEL_LABELS, STATUS_COLORS, STATUS_LABELS } from '../components/RekapCharts'
 
 // Supabase membatasi 1000 baris per permintaan -> ambil bertahap
@@ -286,6 +287,8 @@ export default function Rekap() {
             </section>
           </>
         )}
+
+        <ExportPanel selfOnly />
       </div>
     </>
   )
