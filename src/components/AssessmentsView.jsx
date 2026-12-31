@@ -53,7 +53,7 @@ function emptyForm(tanggal, wardId = '') {
   }
 }
 
-// Input antibiotik opsional saat membuat asesmen baru (tersimpan terpisah dari form asesmen).
+// Input antibiotik opsional saat membuat atau mengubah asesmen (tersimpan terpisah dari form asesmen).
 // Satu pasien bisa punya lebih dari satu antibiotik -> items berupa daftar.
 // tanggal kosong = ikut tanggal asesmen.
 const emptyAbxItem = { nama: '', tanggal: '', catatan: '' }
@@ -483,7 +483,7 @@ export default function AssessmentsView({ mode = 'mine' }) {
     setAbx((prev) => ({ ...prev, items: prev.items.filter((_, i) => i !== index) }))
   }
 
-  // Catat semua antibiotik ke tabel antibiotic_monitoring (dipanggil setelah asesmen baru berhasil disimpan).
+  // Catat semua antibiotik ke tabel antibiotic_monitoring (dipanggil setelah asesmen baru maupun perubahan asesmen berhasil disimpan).
   // Satu baris per antibiotik. Dilewati bila pasien yang sama sudah punya antibiotik aktif dengan nama yang sama.
   async function saveAntibiotics() {
     const namaPasien = form.nama_pasien.trim()
@@ -559,7 +559,7 @@ export default function AssessmentsView({ mode = 'mine' }) {
 
   async function handleSubmit(e) {
     e.preventDefault()
-    if (!editingId && abx.aktif) {
+    if (abx.aktif) {
       const names = abx.items.map((item) => item.nama.trim().toLowerCase())
       if (names.some((n) => !n)) {
         setError('Isi nama setiap antibiotik, atau hapus baris yang kosong.')
@@ -596,7 +596,7 @@ export default function AssessmentsView({ mode = 'mine' }) {
       : await supabase.from('assessments').insert({ ...payload, pharmacist_id: session.user.id }).select('id').single()
 
     let abxSummary = null
-    if (!result.error && !editingId && abx.aktif) abxSummary = await saveAntibiotics()
+    if (!result.error && abx.aktif) abxSummary = await saveAntibiotics()
 
     let schedNote = null
     let schedFailed = ''
@@ -631,7 +631,7 @@ export default function AssessmentsView({ mode = 'mine' }) {
         abxSummary.ok > 0 ? `Asesmen disimpan · ${abxSummary.ok} antibiotik dipantau` : 'Asesmen disimpan'
       )
     } else if (abxSummary) {
-      const parts = ['Asesmen disimpan']
+      const parts = [editingId ? 'Asesmen diperbarui' : 'Asesmen disimpan']
       if (abxSummary.ok > 0) parts.push(`${abxSummary.ok} antibiotik dipantau`)
       if (abxSummary.exists > 0) parts.push(`${abxSummary.exists} sudah dipantau`)
       if (schedNote) parts.push(schedNote)
@@ -1126,72 +1126,75 @@ export default function AssessmentsView({ mode = 'mine' }) {
             </label>
           </div>
 
-          {!editingId && (
-            <>
-              <div className="form-section-title" role="heading" aria-level={3}>
-                Antibiotik (opsional)
-              </div>
-              <label className="check-row">
-                <input
-                  type="checkbox"
-                  checked={abx.aktif}
-                  onChange={(e) => setAbx({ ...abx, aktif: e.target.checked })}
-                />
-                Pasien menggunakan antibiotik — catat ke Monitoring Antibiotik
-              </label>
-              {abx.aktif && (
-                <div className="abx-box">
-                  {abx.items.map((item, i) => (
-                    <div key={i} className="abx-item" role="group" aria-label={`Antibiotik ${i + 1}`}>
-                      <div className="abx-item-head">
-                        <span>Antibiotik {i + 1}</span>
-                        {abx.items.length > 1 && (
-                          <button type="button" className="link-btn link-btn--danger" onClick={() => removeAbxItem(i)}>
-                            Hapus
-                          </button>
-                        )}
-                      </div>
-                      <div className="form-grid">
-                        <label>
-                          Nama antibiotik
-                          <input
-                            value={item.nama}
-                            onChange={(e) => updateAbxItem(i, { nama: e.target.value })}
-                            placeholder="mis. Ceftriaxone 2 g IV"
-                            required
-                          />
-                        </label>
-                        <label>
-                          Tanggal mulai
-                          <input
-                            type="date"
-                            value={item.tanggal || form.tanggal}
-                            onChange={(e) => updateAbxItem(i, { tanggal: e.target.value })}
-                            required
-                          />
-                        </label>
-                      </div>
-                      <label>
-                        Catatan (opsional)
-                        <textarea
-                          rows={2}
-                          value={item.catatan}
-                          onChange={(e) => updateAbxItem(i, { catatan: e.target.value })}
-                        />
-                      </label>
-                    </div>
-                  ))}
-                  <button type="button" className="btn-outline abx-add" onClick={addAbxItem}>
-                    + Tambah antibiotik lain
-                  </button>
-                  <p className="abx-hint">
-                    Tiap antibiotik tercatat sebagai satu baris di menu Monitoring Antibiotik; penanda evaluasi muncul
-                    otomatis sesuai interval hari.
-                  </p>
-                </div>
-              )}
-            </>
+          <div className="form-section-title" role="heading" aria-level={3}>
+            Antibiotik (opsional)
+          </div>
+          {editingId && (
+            <p className="abx-hint">
+              Isi hanya antibiotik yang belum dipantau. Untuk mengubah atau menghentikan yang sudah tercatat, buka menu
+              Monitoring Antibiotik.
+            </p>
           )}
+          <label className="check-row">
+            <input
+              type="checkbox"
+              checked={abx.aktif}
+              onChange={(e) => setAbx({ ...abx, aktif: e.target.checked })}
+            />
+            Pasien menggunakan antibiotik — catat ke Monitoring Antibiotik
+          </label>
+          {abx.aktif && (
+            <div className="abx-box">
+              {abx.items.map((item, i) => (
+                <div key={i} className="abx-item" role="group" aria-label={`Antibiotik ${i + 1}`}>
+                  <div className="abx-item-head">
+                    <span>Antibiotik {i + 1}</span>
+                    {abx.items.length > 1 && (
+                      <button type="button" className="link-btn link-btn--danger" onClick={() => removeAbxItem(i)}>
+                        Hapus
+                      </button>
+                    )}
+                  </div>
+                  <div className="form-grid">
+                    <label>
+                      Nama antibiotik
+                      <input
+                        value={item.nama}
+                        onChange={(e) => updateAbxItem(i, { nama: e.target.value })}
+                        placeholder="mis. Ceftriaxone 2 g IV"
+                        required
+                      />
+                    </label>
+                    <label>
+                      Tanggal mulai
+                      <input
+                        type="date"
+                        value={item.tanggal || form.tanggal}
+                        onChange={(e) => updateAbxItem(i, { tanggal: e.target.value })}
+                        required
+                      />
+                    </label>
+                  </div>
+                  <label>
+                    Catatan (opsional)
+                    <textarea
+                      rows={2}
+                      value={item.catatan}
+                      onChange={(e) => updateAbxItem(i, { catatan: e.target.value })}
+                    />
+                  </label>
+                </div>
+              ))}
+              <button type="button" className="btn-outline abx-add" onClick={addAbxItem}>
+                + Tambah antibiotik lain
+              </button>
+              <p className="abx-hint">
+                Tiap antibiotik tercatat sebagai satu baris di menu Monitoring Antibiotik; penanda evaluasi muncul
+                otomatis sesuai interval hari.
+              </p>
+            </div>
+          )}
+
 
           <div className="form-section-title" role="heading" aria-level={3}>
             Jadwal Asesmen Ulang
