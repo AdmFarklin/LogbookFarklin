@@ -3,7 +3,7 @@ import { supabase } from '../supabaseClient'
 import { useAuth } from '../context/AuthContext'
 import { todayLocal } from '../lib/date'
 import { addDays, fmtDateId } from '../lib/reassessment'
-import { DISMISSED_DATE, dismissPatient, patientKey, setSchedule } from '../lib/schedule'
+import { dismissPatient, patientKey, setSchedule } from '../lib/schedule'
 
 const LOOKBACK_DAYS = 7
 
@@ -28,7 +28,7 @@ export default function UnscheduledPatients({ activeRows, wards, onSaved }) {
     for (let from = 0; ; from += 1000) {
       const { data, error: err } = await supabase
         .from('assessments')
-        .select('id, tanggal, ward_id, nama_pasien, nomor_kamar, status, pharmacist_id')
+        .select('id, tanggal, ward_id, nama_pasien, nomor_kamar, status, pharmacist_id, created_at')
         .gte('tanggal', addDays(today, -LOOKBACK_DAYS))
         .order('tanggal', { ascending: false })
         .order('created_at', { ascending: false })
@@ -38,19 +38,31 @@ export default function UnscheduledPatients({ activeRows, wards, onSaved }) {
       all.push(...data)
       if (data.length < 1000) break
     }
+    // Jadwal nonaktif (dinonaktifkan atau "tidak perlu asesmen ulang")
     const { data: off, error: offErr } = await supabase
       .from('reassessment_schedules')
-      .select('assessment_id')
-      .eq('next_due', DISMISSED_DATE)
+      .select('ward_id, nama_pasien, last_done, updated_at')
+      .eq('is_active', false)
+      .gte('updated_at', addDays(today, -LOOKBACK_DAYS - 1))
+      .order('updated_at', { ascending: false })
+      .limit(1000)
     if (offErr) return setError('Daftar pasien belum bisa dimuat: ' + offErr.message)
-    const dismissed = new Set(off.map((r) => r.assessment_id))
     const latest = new Map() // asesmen terbaru tiap pasien
     for (const a of all) {
       const key = patientKey(a.ward_id, a.nama_pasien)
       if (!latest.has(key)) latest.set(key, a)
     }
     setError('')
-    setItems([...latest.values()].filter((a) => a.pharmacist_id === myId && a.status !== 'Pulang' && !dismissed.has(a.id)))
+    // Disembunyikan bila jadwalnya dinonaktifkan setelah asesmen terakhir. Jadwal yang tertutup karena
+    // asesmen ulang selesai (last_done = tanggal asesmen) tetap dimunculkan agar bisa dijadwalkan lagi.
+    const stopped = (a) =>
+      off.some(
+        (r) =>
+          patientKey(r.ward_id, r.nama_pasien) === patientKey(a.ward_id, a.nama_pasien) &&
+          Date.parse(r.updated_at) >= Date.parse(a.created_at) &&
+          !(r.last_done && r.last_done >= a.tanggal)
+      )
+    setItems([...latest.values()].filter((a) => a.pharmacist_id === myId && a.status !== 'Pulang' && !stopped(a)))
   }
 
   // Muat ulang juga setiap jadwal aktif berubah
