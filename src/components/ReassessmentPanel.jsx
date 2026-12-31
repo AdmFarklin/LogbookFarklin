@@ -4,7 +4,7 @@ import { supabase } from '../supabaseClient'
 import { useAuth } from '../context/AuthContext'
 import { todayLocal } from '../lib/date'
 import { dueStatus, fmtDateId } from '../lib/reassessment'
-import { changeDate, finishSchedule } from '../lib/schedule'
+import { changeDate, dismissPatient, escLike, finishSchedule, stopSchedule } from '../lib/schedule'
 import UnscheduledPatients from './UnscheduledPatients'
 
 const DUE_FILTERS = [
@@ -96,8 +96,10 @@ export default function ReassessmentPanel() {
   // Yang bisa dipilih: bagian saya hari ini; bila jadwal belum dibagi, jadwal milik saya
   const canPick = (r) => (assignments.has(r.id) ? assignments.get(r.id) === myId : r.pharmacist_id === myId)
   const nameOf = (id) => pharmacists.find((p) => p.id === id)?.full_name || 'Apoteker'
-  const selectable = visible.filter(canPick)
-  const selectedCount = rows.filter((r) => selected.has(r.id) && canPick(r)).length
+  const canStop = (r) => r.pharmacist_id === myId || isAdmin || canPick(r)
+  const selectable = visible.filter(canStop)
+  const selectedCount = rows.filter((r) => selected.has(r.id) && canStop(r)).length
+  const pickCount = rows.filter((r) => selected.has(r.id) && canPick(r)).length
   const dueSelectable = selectable.filter((r) => dueStatus(r.next_due, today).level !== 'upcoming')
 
   function toggleSelected(id) {
@@ -220,13 +222,34 @@ export default function ReassessmentPanel() {
     load()
   }
 
-  async function deactivate(row) {
-    if (!confirm(`Nonaktifkan jadwal asesmen ulang ${row.nama_pasien}?`)) return
-    setBusyId(row.id)
-    const { error: err } = await supabase.from('reassessment_schedules').update({ is_active: false }).eq('id', row.id)
-    setBusyId(null)
-    if (err) alert('Gagal menonaktifkan: ' + err.message)
-    else load()
+  // Nonaktifkan jadwal dan tandai pasiennya tidak perlu asesmen ulang (tidak muncul lagi di "Belum dijadwalkan")
+  async function deactivate(targets) {
+    if (targets.length === 0) return
+    const who = targets.length === 1 ? targets[0].nama_pasien : `${targets.length} pasien`
+    if (!confirm(`Nonaktifkan jadwal asesmen ulang ${who}?`)) return
+    setBulkBusy(true)
+    const failed = []
+    for (const r of targets) {
+      try {
+        await stopSchedule(r.id)
+        const { data, error: err } = await supabase
+          .from('assessments')
+          .select('id, ward_id, nama_pasien, nomor_kamar')
+          .eq('ward_id', r.ward_id)
+          .ilike('nama_pasien', escLike(r.nama_pasien))
+          .order('tanggal', { ascending: false })
+          .order('created_at', { ascending: false })
+          .limit(1)
+        if (err) throw err
+        if (data?.[0]) await dismissPatient(data[0], myId)
+      } catch (err) {
+        failed.push(`${r.nama_pasien}: ${err.message}`)
+      }
+    }
+    setBulkBusy(false)
+    setSelected(new Set())
+    if (failed.length) alert('Sebagian gagal dinonaktifkan:\n' + failed.join('\n'))
+    load()
   }
 
   return (
@@ -312,7 +335,7 @@ export default function ReassessmentPanel() {
           <span className="muted">
             {selectedCount > 0
               ? `${selectedCount} jadwal dipilih`
-              : 'Klik jadwal milik Anda untuk memilih, lalu masukkan ke asesmen hari ini'}
+              : 'Klik jadwal untuk memilih, lalu pilih tindakan'}
           </span>
           <span className="sched-select-actions">
             {dueSelectable.length > 0 && (
@@ -332,12 +355,24 @@ export default function ReassessmentPanel() {
                 <button type="button" className="link-btn" onClick={() => setSelected(new Set())}>
                   Batal pilihan
                 </button>
+                {pickCount > 0 && (
+                  <>
                 <input type="date" value={bulkDate} min={today} onChange={(e) => setBulkDate(e.target.value)} aria-label="Tanggal baru" />
                 <button type="button" className="btn-ghost" onClick={changeSelectedDate} disabled={bulkBusy || !bulkDate}>
                   Ubah tanggal
                 </button>
                 <button type="button" onClick={addSelectedToToday} disabled={bulkBusy}>
-                  {bulkBusy ? 'Memproses…' : `Masukkan ${selectedCount} ke asesmen hari ini`}
+                  {bulkBusy ? 'Memproses…' : `Masukkan ${pickCount} ke asesmen hari ini`}
+                </button>
+                  </>
+                )}
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  onClick={() => deactivate(rows.filter((r) => selected.has(r.id) && canStop(r)))}
+                  disabled={bulkBusy}
+                >
+                  Nonaktifkan ({selectedCount})
                 </button>
               </>
             )}
@@ -350,7 +385,7 @@ export default function ReassessmentPanel() {
           const st = dueStatus(r.next_due, today)
           const canEdit = r.pharmacist_id === session?.user?.id || isAdmin
           const editing = editingId === r.id
-          const isMine = canPick(r)
+          const isMine = canStop(r)
           const sharedTo = assignments.get(r.id)
           const isSelected = selected.has(r.id)
           return (
@@ -413,7 +448,7 @@ export default function ReassessmentPanel() {
                       <button type="button" className="link-btn" onClick={() => startEditDate(r)}>
                         Ubah tanggal
                       </button>
-                      <button type="button" className="link-btn link-btn--danger" onClick={() => deactivate(r)} disabled={busyId === r.id}>
+                      <button type="button" className="link-btn link-btn--danger" onClick={() => deactivate([r])} disabled={bulkBusy}>
                         Nonaktifkan
                       </button>
                     </>

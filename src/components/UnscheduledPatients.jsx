@@ -42,7 +42,6 @@ export default function UnscheduledPatients({ activeRows, wards, onSaved }) {
       .from('reassessment_schedules')
       .select('assessment_id')
       .eq('next_due', DISMISSED_DATE)
-      .eq('pharmacist_id', myId)
     if (offErr) return setError('Daftar pasien belum bisa dimuat: ' + offErr.message)
     const dismissed = new Set(off.map((r) => r.assessment_id))
     const latest = new Map() // asesmen terbaru tiap pasien
