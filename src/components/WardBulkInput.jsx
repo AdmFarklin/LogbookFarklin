@@ -4,7 +4,6 @@ import { supabase } from '../supabaseClient'
 import { useAuth } from '../context/AuthContext'
 import { todayLocal } from '../lib/date'
 import { parseWardInput } from '../lib/wardInput'
-import { addDays, defaultIntervalForLevel } from '../lib/reassessment'
 import WardCombobox from './WardCombobox'
 
 const PLACEHOLDER = `Tempel atau ketik per pasien. Pisahkan pasien dengan satu baris kosong.
@@ -23,8 +22,7 @@ INJ CEFOTAXIM 3X1GR`
 /**
  * Input asesmen per ruangan: satu kotak teks untuk banyak pasien.
  * Baris pertama tiap blok = nama pasien; baris lain = catatan klinis (diagnosa, DPJP, terapi terkini).
- * Satu baris kosong memisahkan pasien. Hasil dicek di pratinjau, lalu disimpan sebagai asesmen
- * dan jadwal asesmen ulang otomatis sesuai level ruangan.
+ * Satu baris kosong memisahkan pasien. Hasil dicek di pratinjau, lalu disimpan sebagai asesmen. Jadwal asesmen ulang dipilih manual.
  */
 export default function WardBulkInput() {
   const { session } = useAuth()
@@ -75,29 +73,15 @@ export default function WardBulkInput() {
       catatan_klinis: r.catatan.trim() || null,
       status: 'Asesmen Baru',
     }))
-    const { data, error: err } = await supabase.from('assessments').insert(payload).select('id, nama_pasien, nomor_kamar')
+    const { data, error: err } = await supabase.from('assessments').insert(payload).select('id')
     if (err) {
       setSaving(false)
       setError('Gagal menyimpan: ' + err.message)
       return
     }
 
-    const interval = defaultIntervalForLevel(ward.level)
-    const { error: schedErr } = await supabase.from('reassessment_schedules').insert(
-      (data || []).map((a) => ({
-        assessment_id: a.id,
-        pharmacist_id: session.user.id,
-        ward_id: ward.id,
-        nama_pasien: a.nama_pasien,
-        nomor_kamar: a.nomor_kamar,
-        interval_hari: interval,
-        next_due: addDays(date, interval),
-      }))
-    )
     setSaving(false)
-    const parts = [`${data?.length || 0} asesmen ${ward.name} tersimpan`]
-    if (schedErr) alert('Asesmen tersimpan, tetapi jadwal asesmen ulang gagal dibuat:\n' + schedErr.message)
-    else parts.push(`jadwal asesmen ulang tiap ${interval} hari`)
+    const parts = [`${data?.length || 0} asesmen ${ward.name} tersimpan`, 'pilih jadwal asesmen ulang di Dashboard']
     navigate('/assessments', { state: { notice: parts.join(' · ') } })
   }
 
@@ -171,7 +155,7 @@ export default function WardBulkInput() {
             ))}
           </div>
           <div className="np-add-row">
-            <span className="muted">Disimpan sebagai Asesmen Baru atas nama Anda; asesmen ulang dijadwalkan otomatis menurut level ruangan.</span>
+            <span className="muted">Disimpan sebagai Asesmen Baru atas nama Anda; jadwal asesmen ulang dipilih di Dashboard.</span>
             <button type="button" onClick={save} disabled={saving || rows.length === 0}>
               {saving ? 'Menyimpan…' : `Simpan ${rows.length} pasien`}
             </button>

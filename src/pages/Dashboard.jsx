@@ -83,7 +83,7 @@ export default function Dashboard() {
       supabase.from('assessments').select('*', { count: 'exact', head: true }).eq('tanggal', today).eq('status', 'Asesmen Baru'),
       supabase.from('assessments').select('*', { count: 'exact', head: true }).eq('tanggal', today).eq('status', 'Asesmen Ulang'),
       supabase.from('reassessment_schedules').select('*', { count: 'exact', head: true }).eq('is_active', true).lte('next_due', today),
-      supabase.from('reassessment_schedules').select('*', { count: 'exact', head: true }).eq('is_active', true).eq('last_done', today),
+      supabase.from('reassessment_schedules').select('*', { count: 'exact', head: true }).eq('last_done', today),
     ])
     setSpark(sparkRes.some((r) => r.error) ? null : sparkRes.map((r) => r.count ?? 0))
     setProgress(

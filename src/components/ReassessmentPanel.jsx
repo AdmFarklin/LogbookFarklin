@@ -3,7 +3,9 @@ import { Link, useNavigate } from 'react-router-dom'
 import { supabase } from '../supabaseClient'
 import { useAuth } from '../context/AuthContext'
 import { todayLocal } from '../lib/date'
-import { addDays, dueStatus, fmtDateId, parseInterval, MAX_INTERVAL_DAYS } from '../lib/reassessment'
+import { dueStatus, fmtDateId } from '../lib/reassessment'
+import { changeDate, finishSchedule } from '../lib/schedule'
+import UnscheduledPatients from './UnscheduledPatients'
 
 const DUE_FILTERS = [
   { value: '', label: 'Semua jadwal' },
@@ -14,7 +16,7 @@ const DUE_FILTERS = [
 /**
  * Panel jadwal asesmen ulang: menampilkan jadwal seluruh apoteker.
  * Bisa difilter per apoteker, ruang perawatan, dan status jatuh tempo.
- * Pemilik jadwal (atau admin) dapat membuat asesmen ulang, mengubah interval, atau menonaktifkan.
+ * Pemilik jadwal (atau admin) dapat membuat asesmen ulang, mengubah tanggal, atau menonaktifkan.
  */
 export default function ReassessmentPanel() {
   const { session, isAdmin } = useAuth()
@@ -27,6 +29,8 @@ export default function ReassessmentPanel() {
   const [filterPharmacist, setFilterPharmacist] = useState('')
   const [filterWard, setFilterWard] = useState('')
   const [filterDue, setFilterDue] = useState('')
+  const [sortBy, setSortBy] = useState('due') // 'due' | 'ward' | 'level'
+  const [bulkDate, setBulkDate] = useState('')
   const [filterShare, setFilterShare] = useState('') // '' | 'mine' | 'unassigned'
   const [assignments, setAssignments] = useState(() => new Map()) // jadwal -> apoteker yang kebagian hari ini
   const [loading, setLoading] = useState(true)
@@ -76,8 +80,13 @@ export default function ReassessmentPanel() {
         if (filterDue === 'due' && st === 'upcoming') return false
         if (filterDue === 'upcoming' && st !== 'upcoming') return false
         return true
-      }),
-    [rows, filterPharmacist, filterWard, filterDue, filterShare, assignments, myId, today]
+      }).sort(
+        (a, b) =>
+          (sortBy === 'level' ? (a.wards?.level || 0) - (b.wards?.level || 0) : 0) ||
+          (sortBy !== 'due' ? (a.wards?.name || '').localeCompare(b.wards?.name || '') : a.next_due.localeCompare(b.next_due)) ||
+          a.nama_pasien.localeCompare(b.nama_pasien)
+      ),
+    [rows, filterPharmacist, filterWard, filterDue, filterShare, assignments, myId, today, sortBy]
   )
 
   const dueCount = useMemo(() => rows.filter((r) => dueStatus(r.next_due, today).level !== 'upcoming').length, [rows, today])
@@ -101,7 +110,7 @@ export default function ReassessmentPanel() {
   }
 
   // Masukkan semua jadwal terpilih ke asesmen hari ini (status Asesmen Ulang, data klinis disalin dari asesmen terakhir),
-  // lalu majukan jadwalnya. Pasien yang sudah punya asesmen hari ini tidak dibuat dobel.
+  // lalu tutup jadwalnya (tanggal berikutnya dipilih manual). Pasien yang sudah punya asesmen hari ini tidak dibuat dobel.
   async function addSelectedToToday() {
     const targets = rows.filter((r) => selected.has(r.id) && canPick(r))
     if (targets.length === 0) return
@@ -152,11 +161,7 @@ export default function ReassessmentPanel() {
           summary.added += 1
         }
 
-        const { error: advErr } = await supabase
-          .from('reassessment_schedules')
-          .update({ last_done: today, next_due: addDays(today, r.interval_hari) })
-          .eq('id', r.id)
-        if (advErr) throw advErr
+        await finishSchedule(r.id, today)
       } catch (err) {
         summary.failed.push(`${r.nama_pasien}: ${err.message}`)
       }
@@ -173,37 +178,46 @@ export default function ReassessmentPanel() {
       alert('Sebagian gagal diproses:\n' + summary.failed.join('\n'))
       return
     }
-    navigate('/assessments', { state: { notice: parts.join(' · ') + ' · jadwal berikutnya diperbarui' } })
+    navigate('/assessments', { state: { notice: parts.join(' · ') + ' · pilih jadwal berikutnya di Dashboard' } })
   }
 
   function startReassess(row) {
     navigate('/assessments', { state: { reassess: row } })
   }
 
-  function startEditInterval(row) {
+  function startEditDate(row) {
     setEditingId(row.id)
-    setEditValue(String(row.interval_hari))
+    setEditValue(row.next_due)
   }
 
-  async function saveInterval(row) {
-    const n = parseInterval(editValue)
-    if (!n) {
-      alert(`Interval harus bilangan bulat 1–${MAX_INTERVAL_DAYS} hari.`)
-      return
-    }
+  async function saveDate(row) {
+    if (!editValue || editValue < today) return alert('Pilih tanggal hari ini atau sesudahnya.')
     setBusyId(row.id)
-    // Jatuh tempo berikutnya dihitung ulang dari asesmen terakhir (atau tanggal jadwal dibuat)
-    const base = row.last_done || row.created_at.slice(0, 10)
-    const { error: err } = await supabase
-      .from('reassessment_schedules')
-      .update({ interval_hari: n, next_due: addDays(base, n) })
-      .eq('id', row.id)
-    setBusyId(null)
-    if (err) alert('Gagal menyimpan: ' + err.message)
-    else {
+    try {
+      await changeDate(row.id, editValue, today)
       setEditingId(null)
-      load()
+      await load()
+    } catch (err) {
+      alert('Gagal menyimpan: ' + err.message)
     }
+    setBusyId(null)
+  }
+
+  async function changeSelectedDate() {
+    if (!bulkDate || bulkDate < today) return alert('Pilih tanggal hari ini atau sesudahnya.')
+    setBulkBusy(true)
+    const failed = []
+    for (const r of rows.filter((x) => selected.has(x.id) && canPick(x))) {
+      try {
+        await changeDate(r.id, bulkDate, today)
+      } catch (err) {
+        failed.push(`${r.nama_pasien}: ${err.message}`)
+      }
+    }
+    setBulkBusy(false)
+    setSelected(new Set())
+    if (failed.length) alert('Sebagian gagal diubah:\n' + failed.join('\n'))
+    load()
   }
 
   async function deactivate(row) {
@@ -227,7 +241,14 @@ export default function ReassessmentPanel() {
         )}
       </h2>
 
+      {!loading && !error && <UnscheduledPatients activeRows={rows} wards={wards} onSaved={load} />}
+
       <div className="sched-filters">
+        <select className="toolbar-ward" value={sortBy} onChange={(e) => setSortBy(e.target.value)} aria-label="Urutkan jadwal">
+          <option value="due">Urut tanggal</option>
+          <option value="ward">Urut ruangan</option>
+          <option value="level">Urut level asesmen</option>
+        </select>
         <select className="toolbar-ward" value={filterPharmacist} onChange={(e) => setFilterPharmacist(e.target.value)} aria-label="Apoteker">
           <option value="">Semua apoteker</option>
           {pharmacists.map((p) => (
@@ -311,6 +332,10 @@ export default function ReassessmentPanel() {
                 <button type="button" className="link-btn" onClick={() => setSelected(new Set())}>
                   Batal pilihan
                 </button>
+                <input type="date" value={bulkDate} min={today} onChange={(e) => setBulkDate(e.target.value)} aria-label="Tanggal baru" />
+                <button type="button" className="btn-ghost" onClick={changeSelectedDate} disabled={bulkBusy || !bulkDate}>
+                  Ubah tanggal
+                </button>
                 <button type="button" onClick={addSelectedToToday} disabled={bulkBusy}>
                   {bulkBusy ? 'Memproses…' : `Masukkan ${selectedCount} ke asesmen hari ini`}
                 </button>
@@ -354,7 +379,7 @@ export default function ReassessmentPanel() {
                     {r.nomor_kamar ? ` · Kamar ${r.nomor_kamar}` : ''}
                   </span>
                   <p className="muted">
-                    {r.profiles?.full_name || 'Apoteker'} · tiap {r.interval_hari} hari · jadwal {fmtDateId(r.next_due)}
+                    {r.profiles?.full_name || 'Apoteker'} · jadwal {fmtDateId(r.next_due)}
                     {r.last_done ? ` · terakhir ${fmtDateId(r.last_done)}` : ''}
                   </p>
                   {sharedTo && (
@@ -372,19 +397,8 @@ export default function ReassessmentPanel() {
                 <div className="sched-actions" onClick={(e) => e.stopPropagation()}>
                   {editing ? (
                     <>
-                      <label className="sched-interval">
-                        Tiap
-                        <input
-                          type="number"
-                          min={1}
-                          max={MAX_INTERVAL_DAYS}
-                          value={editValue}
-                          onChange={(e) => setEditValue(e.target.value)}
-                          aria-label="Interval hari"
-                        />
-                        hari
-                      </label>
-                      <button type="button" onClick={() => saveInterval(r)} disabled={busyId === r.id}>
+                      <input type="date" value={editValue} min={today} onChange={(e) => setEditValue(e.target.value)} aria-label="Tanggal asesmen ulang" />
+                      <button type="button" onClick={() => saveDate(r)} disabled={busyId === r.id}>
                         Simpan
                       </button>
                       <button type="button" className="link-btn" onClick={() => setEditingId(null)}>
@@ -396,8 +410,8 @@ export default function ReassessmentPanel() {
                       <button type="button" onClick={() => startReassess(r)}>
                         Asesmen ulang
                       </button>
-                      <button type="button" className="link-btn" onClick={() => startEditInterval(r)}>
-                        Ubah interval
+                      <button type="button" className="link-btn" onClick={() => startEditDate(r)}>
+                        Ubah tanggal
                       </button>
                       <button type="button" className="link-btn link-btn--danger" onClick={() => deactivate(r)} disabled={busyId === r.id}>
                         Nonaktifkan

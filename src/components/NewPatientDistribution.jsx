@@ -5,7 +5,7 @@ import { useAuth } from '../context/AuthContext'
 import { todayLocal } from '../lib/date'
 import { distributePatients } from '../lib/distribution'
 import { parsePatientLines, normName } from '../lib/newPatients'
-import { addDays, defaultIntervalForLevel, fmtDateId, parseInterval, MAX_INTERVAL_DAYS } from '../lib/reassessment'
+import { fmtDateId } from '../lib/reassessment'
 import { cleanName } from '../lib/rekap'
 
 const REASON_LABEL = { own: 'Ruangan sendiri', overflow: 'Limpahan', nopj: 'Ruangan tanpa PJ bertugas', manual: 'Diatur manual' }
@@ -44,7 +44,6 @@ export default function NewPatientDistribution() {
   const [saving, setSaving] = useState(false)
 
   const [skip, setSkip] = useState(() => new Set())
-  const [schedOpt, setSchedOpt] = useState({}) // id -> { aktif, interval }
   const [processing, setProcessing] = useState(false)
 
   useEffect(() => {
@@ -192,12 +191,6 @@ export default function NewPatientDistribution() {
 
   // ---------- 3. bagian saya ----------
   const mine = queue.filter((q) => q.assigned_to === myId && q.status === 'menunggu')
-  const optOf = (id) => schedOpt[id] || { aktif: true, interval: '' }
-  const intervalOf = (q) => {
-    const o = optOf(q.id)
-    return o.interval !== '' ? o.interval : String(defaultIntervalForLevel(wardById.get(q.ward_id)?.level))
-  }
-  const setOpt = (id, patch) => setSchedOpt((prev) => ({ ...prev, [id]: { ...optOf(id), ...patch } }))
   const toggleSkip = (id) =>
     setSkip((prev) => {
       const next = new Set(prev)
@@ -209,15 +202,9 @@ export default function NewPatientDistribution() {
 
   async function processMine() {
     if (targets.length === 0) return
-    for (const q of targets) {
-      if (optOf(q.id).aktif && !parseInterval(intervalOf(q))) {
-        alert(`Interval asesmen ulang ${q.nama_pasien} harus bilangan bulat 1–${MAX_INTERVAL_DAYS} hari.`)
-        return
-      }
-    }
     if (!confirm(`Masukkan ${targets.length} pasien baru ke asesmen tanggal ${fmtDateId(date)}?`)) return
     setProcessing(true)
-    const summary = { added: 0, existed: 0, scheduled: 0, failed: [] }
+    const summary = { added: 0, existed: 0, failed: [] }
 
     for (const q of targets) {
       try {
@@ -253,32 +240,6 @@ export default function NewPatientDistribution() {
           summary.added += 1
         }
 
-        const opt = optOf(q.id)
-        if (opt.aktif) {
-          const { data: ex, error: exErr } = await supabase
-            .from('reassessment_schedules')
-            .select('id')
-            .eq('is_active', true)
-            .eq('ward_id', q.ward_id)
-            .ilike('nama_pasien', esc(q.nama_pasien))
-            .limit(1)
-          if (exErr) throw exErr
-          if (!ex || ex.length === 0) {
-            const interval = parseInterval(intervalOf(q))
-            const { error: schErr } = await supabase.from('reassessment_schedules').insert({
-              assessment_id: assessmentId,
-              pharmacist_id: myId,
-              ward_id: q.ward_id,
-              nama_pasien: q.nama_pasien,
-              nomor_kamar: q.nomor_kamar || null,
-              interval_hari: interval,
-              next_due: addDays(date, interval),
-            })
-            if (schErr) throw schErr
-            summary.scheduled += 1
-          }
-        }
-
         const { error: updErr } = await supabase.from('new_patient_queue').update({ status: 'selesai', assessment_id: assessmentId }).eq('id', q.id)
         if (updErr) throw updErr
       } catch (err) {
@@ -291,7 +252,6 @@ export default function NewPatientDistribution() {
     const parts = []
     if (summary.added) parts.push(`${summary.added} pasien baru masuk asesmen`)
     if (summary.existed) parts.push(`${summary.existed} sudah ada`)
-    if (summary.scheduled) parts.push(`${summary.scheduled} dijadwalkan asesmen ulang`)
     if (summary.failed.length > 0) {
       alert('Sebagian gagal diproses:\n' + summary.failed.join('\n'))
       return
@@ -471,10 +431,9 @@ export default function NewPatientDistribution() {
           </div>
         ) : (
           <>
-            <p className="abx-hint">Jadwal asesmen ulang dibuat otomatis menurut level ruangan (level 1 dan 2 tiap 3 hari, level 3 tiap hari). Bisa diubah atau dimatikan per pasien.</p>
+            <p className="abx-hint">Jadwal asesmen ulang tidak dibuat otomatis; pilih tanggalnya di Dashboard setelah asesmen.</p>
             <div className="np-mine">
               {mine.map((q) => {
-                const o = optOf(q.id)
                 const w = wardById.get(q.ward_id)
                 return (
                   <div key={q.id} className={`np-mine-row ${skip.has(q.id) ? 'is-skip' : ''}`}>
@@ -490,22 +449,6 @@ export default function NewPatientDistribution() {
                         </span>
                       </span>
                     </label>
-                    <span className="np-sched">
-                      <label className="check-row">
-                        <input type="checkbox" checked={o.aktif} onChange={(e) => setOpt(q.id, { aktif: e.target.checked })} />
-                        Asesmen ulang tiap
-                      </label>
-                      <input
-                        type="number"
-                        min={1}
-                        max={MAX_INTERVAL_DAYS}
-                        value={intervalOf(q)}
-                        disabled={!o.aktif}
-                        onChange={(e) => setOpt(q.id, { interval: e.target.value })}
-                        aria-label={`Interval asesmen ulang ${q.nama_pasien}`}
-                      />
-                      hari
-                    </span>
                   </div>
                 )
               })}

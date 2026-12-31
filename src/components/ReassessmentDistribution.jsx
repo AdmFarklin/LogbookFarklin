@@ -21,6 +21,7 @@ export default function ReassessmentDistribution({ rows, wards, pharmacists, ass
   const [draft, setDraft] = useState(null) // Map<scheduleId, { pharmacistId, reason }>
   const [quota, setQuota] = useState(new Map())
   const [saving, setSaving] = useState(false)
+  const [picked, setPicked] = useState(() => new Set())
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
   const [prefilled, setPrefilled] = useState(false)
@@ -147,6 +148,28 @@ export default function ReassessmentDistribution({ rows, wards, pharmacists, ass
     onSaved()
   }
 
+  // Hapus pembagian tersimpan (jadwal pasien tetap ada)
+  const shared = rows.filter((r) => assignments.has(r.id))
+  const toRemove = shared.filter((r) => picked.has(r.id))
+
+  async function removeShared() {
+    if (!confirm(`Hapus pembagian ${toRemove.length} pasien? Jadwal asesmen ulangnya tetap ada.`)) return
+    setSaving(true)
+    setError('')
+    setMessage('')
+    const { error: err } = await supabase
+      .from('reassessment_assignments')
+      .delete()
+      .eq('tanggal', today)
+      .in('schedule_id', toRemove.map((r) => r.id))
+    setSaving(false)
+    if (err) return setError('Gagal menghapus pembagian: ' + err.message)
+    setMessage(`Pembagian ${toRemove.length} pasien dihapus.`)
+    setPicked(new Set())
+    setDraft(null)
+    onSaved()
+  }
+
   // Daftar pasien jatuh tempo per ruangan, ditampilkan sebelum pembagian dihitung
   const dueByWard = useMemo(() => {
     const m = new Map()
@@ -202,6 +225,48 @@ export default function ReassessmentDistribution({ rows, wards, pharmacists, ass
           Hitung pembagian
         </button>
       </div>
+
+      {shared.length > 0 && (
+        <div className="dist-step">
+          <strong>Pembagian tersimpan ({shared.length})</strong>
+          <label className="check-row">
+            <input
+              type="checkbox"
+              checked={toRemove.length === shared.length}
+              onChange={(e) => setPicked(new Set(e.target.checked ? shared.map((r) => r.id) : []))}
+            />
+            Pilih semua
+          </label>
+          {shared.map((r) => (
+            <label key={r.id} className="check-row">
+              <input
+                type="checkbox"
+                checked={picked.has(r.id)}
+                onChange={() =>
+                  setPicked((prev) => {
+                    const next = new Set(prev)
+                    if (next.has(r.id)) next.delete(r.id)
+                    else next.add(r.id)
+                    return next
+                  })
+                }
+              />
+              <span>
+                {r.nama_pasien}
+                <span className="muted">
+                  {' '}
+                  · {wardName(r.ward_id)} · {nameOf(assignments.get(r.id))}
+                </span>
+              </span>
+            </label>
+          ))}
+          {toRemove.length > 0 && (
+            <button type="button" className="btn-secondary" onClick={removeShared} disabled={saving}>
+              Hapus pembagian ({toRemove.length})
+            </button>
+          )}
+        </div>
+      )}
 
       {error && <p className="form-error">{error}</p>}
       {message && <p className="abx-hint">{message}</p>}
