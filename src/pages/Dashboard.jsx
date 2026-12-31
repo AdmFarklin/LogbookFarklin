@@ -6,7 +6,6 @@ import { getSetting, SETTINGS_KEYS } from '../lib/settings'
 import { todayLocal } from '../lib/date'
 import { useAuth } from '../context/AuthContext'
 import PageHero, { StatCard, Icons } from '../components/PageHero'
-import ReassessmentPanel from '../components/ReassessmentPanel'
 
 const MONTHS_ID = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember']
 
@@ -233,8 +232,6 @@ export default function Dashboard() {
         )}
       </section>
 
-      <ReassessmentPanel />
-
       <section className="panel">
         <h2>Perlu review hari ini</h2>
         {loading && <p>Memuat…</p>}
@@ -259,6 +256,7 @@ export default function Dashboard() {
 
       <div className="quick-links">
         <Link to="/assessments">+ Tambah asesmen</Link>
+        <Link to="/jadwal">+ Jadwalkan asesmen ulang</Link>
         <Link to="/antibiotics">+ Tambah antibiotik</Link>
         <Link to="/pio">+ Tambah PIO</Link>
       </div>

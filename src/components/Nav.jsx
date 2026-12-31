@@ -44,6 +44,12 @@ const ICONS = {
       <path d="m8.2 10.8 7.6-3.6M8.2 13.2l7.6 3.6" />
     </svg>
   ),
+  calendar: (
+    <svg {...svgProps}>
+      <rect x="3.5" y="5" width="17" height="15.5" rx="2.5" />
+      <path d="M3.5 10h17M8 3v4M16 3v4" />
+    </svg>
+  ),
   chart: (
     <svg {...svgProps}>
       <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />
@@ -173,6 +179,7 @@ export default function Nav() {
           <NavItem to="/assessments" end icon={ICONS.clipboard} label="Asesmen Pasien" onClick={closeMenu} />
           <NavItem to="/assessments/ruangan" icon={ICONS.layers} label="Input per Ruangan" onClick={closeMenu} />
           <NavItem to="/assessments/all" icon={ICONS.layers} label="Semua Asesmen" onClick={closeMenu} />
+          <NavItem to="/jadwal" icon={ICONS.calendar} label="Jadwal Asesmen" onClick={closeMenu} />
           <NavItem to="/pembagian" icon={ICONS.share} label="Pembagian" onClick={closeMenu} />
           <NavItem to="/rekap" icon={ICONS.chart} label="Rekapitulasi" onClick={closeMenu} />
         </div>
@@ -213,9 +220,9 @@ export default function Nav() {
           {ICONS.clipboard}
           <span>Asesmen</span>
         </NavLink>
-        <NavLink to="/assessments/ruangan" className="bottom-nav-item">
-          {ICONS.layers}
-          <span>Input</span>
+        <NavLink to="/jadwal" className="bottom-nav-item">
+          {ICONS.calendar}
+          <span>Jadwal</span>
         </NavLink>
         <NavLink to="/pembagian" className="bottom-nav-item">
           {ICONS.share}

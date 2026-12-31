@@ -13,6 +13,7 @@ import Pembagian from './pages/Pembagian'
 import AllPio from './pages/AllPio'
 import Admin from './pages/Admin'
 import WardInput from './pages/WardInput'
+import ScheduleAssessment from './pages/ScheduleAssessment'
 
 function Layout({ children }) {
   return (
@@ -66,6 +67,16 @@ function AppRoutes() {
           <ProtectedRoute>
             <Layout>
               <AllAssessments />
+            </Layout>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/jadwal"
+        element={
+          <ProtectedRoute>
+            <Layout>
+              <ScheduleAssessment />
             </Layout>
           </ProtectedRoute>
         }

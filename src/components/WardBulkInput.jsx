@@ -81,7 +81,7 @@ export default function WardBulkInput() {
     }
 
     setSaving(false)
-    const parts = [`${data?.length || 0} asesmen ${ward.name} tersimpan`, 'pilih jadwal asesmen ulang di Dashboard']
+    const parts = [`${data?.length || 0} asesmen ${ward.name} tersimpan`, 'pilih jadwal asesmen ulang di menu Jadwal Asesmen']
     navigate('/assessments', { state: { notice: parts.join(' · ') } })
   }
 
@@ -155,7 +155,7 @@ export default function WardBulkInput() {
             ))}
           </div>
           <div className="np-add-row">
-            <span className="muted">Disimpan sebagai Asesmen Baru atas nama Anda; jadwal asesmen ulang dipilih di Dashboard.</span>
+            <span className="muted">Disimpan sebagai Asesmen Baru atas nama Anda; jadwal asesmen ulang dipilih di menu Jadwal Asesmen.</span>
             <button type="button" onClick={save} disabled={saving || rows.length === 0}>
               {saving ? 'Menyimpan…' : `Simpan ${rows.length} pasien`}
             </button>

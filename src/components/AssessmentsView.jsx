@@ -199,7 +199,7 @@ export default function AssessmentsView({ mode = 'mine' }) {
 
   const fmtShort = (iso) => iso.split('-').reverse().join('/')
 
-  // Dibuka dari Dashboard: siapkan form asesmen ulang (satu pasien) atau tampilkan hasil penambahan massal
+  // Dibuka dari menu Jadwal Asesmen: siapkan form asesmen ulang (satu pasien) atau tampilkan hasil penambahan massal
   useEffect(() => {
     const target = location.state?.reassess
     const notice = location.state?.notice
@@ -1216,7 +1216,7 @@ export default function AssessmentsView({ mode = 'mine' }) {
                 Tanggal asesmen ulang (opsional)
                 <input type="date" value={sched.date} min={form.tanggal} onChange={(e) => setSched({ date: e.target.value })} />
               </label>
-              <p className="abx-hint">Kosongkan bila belum ingin menjadwalkan; bisa dipilih nanti di Dashboard.</p>
+              <p className="abx-hint">Kosongkan bila belum ingin menjadwalkan; bisa dipilih nanti di menu Jadwal Asesmen.</p>
             </>
           )}
 

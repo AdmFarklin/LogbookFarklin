@@ -431,7 +431,7 @@ export default function NewPatientDistribution() {
           </div>
         ) : (
           <>
-            <p className="abx-hint">Jadwal asesmen ulang tidak dibuat otomatis; pilih tanggalnya di Dashboard setelah asesmen.</p>
+            <p className="abx-hint">Jadwal asesmen ulang tidak dibuat otomatis; pilih tanggalnya di menu Jadwal Asesmen setelah asesmen.</p>
             <div className="np-mine">
               {mine.map((q) => {
                 const w = wardById.get(q.ward_id)

@@ -47,8 +47,8 @@ export default function ReassessmentShare() {
     <section className="panel">
       <h2>Pembagian jadwal asesmen ulang</h2>
       <p className="abx-hint">
-        {loading ? 'Memuat…' : `${dueCount} pasien jatuh tempo atau terlambat hari ini.`} Setelah dibagi, tiap apoteker memilih bagiannya di panel jadwal pada{' '}
-        <Link to="/">Dashboard</Link> lalu memasukkannya ke asesmen hari ini.
+        {loading ? 'Memuat…' : `${dueCount} pasien jatuh tempo atau terlambat hari ini.`} Setelah dibagi, tiap apoteker memilih bagiannya di menu{' '}
+        <Link to="/jadwal">Jadwal Asesmen</Link> lalu memasukkannya ke asesmen hari ini.
       </p>
       {error && <p className="form-error">{error}</p>}
       {!loading && !error && (

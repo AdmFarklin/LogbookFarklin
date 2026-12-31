@@ -178,7 +178,7 @@ export default function ReassessmentPanel() {
       alert('Sebagian gagal diproses:\n' + summary.failed.join('\n'))
       return
     }
-    navigate('/assessments', { state: { notice: parts.join(' · ') + ' · pilih jadwal berikutnya di Dashboard' } })
+    navigate('/assessments', { state: { notice: parts.join(' · ') + ' · pilih jadwal berikutnya di menu Jadwal Asesmen' } })
   }
 
   function startReassess(row) {
